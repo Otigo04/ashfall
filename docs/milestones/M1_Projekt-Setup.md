@@ -241,5 +241,20 @@ M1 ist erst fertig, wenn **alle** Punkte erfüllt sind:
 
 ## 7. Status
 
-- **Stand:** offen (angelegt 2026-12-09)
-- **Notizen:** _hier Fortschritt, Abweichungen und Entscheidungen eintragen_
+- **Stand:** in Arbeit (angelegt 2026-12-09, Umsetzung begonnen 2026-12-09)
+- **Erledigt (durch Claude):**
+  - Repo geklont, `.gitignore` + `.gitattributes` (LFS), Projektskelett (`Ashfall.uproject`, Targets, Modul, `LogAshfall`) - kompiliert (`AshfallEditor Win64 Development`).
+  - Ordnerstruktur nach `docs/FOLDER_STRUCTURE.md`, Skripte unter `Tools/Scripts/`, Docs (`NAMING`, `SETUP`, `ROADMAP`, Testprotokoll-Vorlage, Provenance-Vorlagen).
+  - Plugins aktiv und ladefehlerfrei: ModelContextProtocol, EditorToolset, AllToolsets, OnlineSubsystemSteam, SteamSockets, OnlineSubsystemNull, EnhancedInput. MCP-Server antwortet (`bAutoStartServer=True`).
+  - Config: Collision-Channels (`Interact`, `Weapon`, `BuildPiece`), Gameplay-Tag-Wurzeln, OSS = NULL aktiv, Steam vorbereitet (App-ID 480), Editor-Play-Defaults (2 Spieler, Listen Server).
+  - Karte `L_Test_M1`: World Partition (aus Open-World-Template), RuntimePartitionLHGrid `MainGrid` CellSize **12800**, LoadingRange **38400** (3 Zellen), Landschaft ca. 2 km x 2 km, 2 PlayerStarts, Marker "A" bei X=+500 m und "B" bei X=-500 m (je > 1 Loading Range vom Start entfernt), Editor-Startup-/Game-Default-Map gesetzt.
+  - Streaming-Source: `APlayerController::bEnableStreamingSource = true` (Engine-Default, `PlayerController.cpp:226`), wird in M2 vom eigenen Controller explizit gesetzt.
+  - Rauchtest PIE (2 Spieler, Listen Server): beide Pawns spawnen an den PlayerStarts, Client sieht beide (Role Autonomous/Simulated), keine Fehler aus Projekt-Code im Log.
+  - Code-Check `Check-NoPlayerIndex0.ps1`: kein `GetPlayerX(0)`.
+- **Abweichungen:**
+  - Test-Pawn ist der dokumentierte C++-Fallback (`Source/Ashfall/_Dev/AshfallDevCharacter`, `AshfallDevGameMode`) statt Third-Person-Pack + `BP_GM_M1Test`. GameMode-Override ist direkt in den World Settings von `L_Test_M1` gesetzt. **In M2 entfernen** (`Source/Ashfall/_Dev/`, Override in der Karte).
+  - Steam-Sessions bewusst nicht in M1 (Entscheidung 2026-12-09).
+  - Beim Build mit gleichzeitig offenem ForgottenIsland-Editor: `-NoHotReloadFromIDE` (siehe `docs/SETUP.md`).
+- **Noch offen (Abnahme durch Orhan, Abschnitt 5):** Testschritte 1-9, insbesondere Schritt 4 (WP-Zellen bei A/B), 5 (Disconnect/Rejoin), 6 (Referenzwerte `stat fps`/`stat net`), 8 (Standalone-Test mit `Tools/Scripts/Run-ListenServer.ps1`), 9 (frischer Clone, braucht Push nach GitHub).
+- **Entscheidung Art-Stil (2026-12-09):** Der gesamte Look orientiert sich an der Warehouse-Szene aus ForgottenIsland: Low Poly, aber detailliert (deckt sich mit `CLAUDE.md` Abschnitt 6).
+- **Freigabe Asset-Übernahme (2026-12-09):** Aus ForgottenIsland dürfen Assets übernommen werden: Warehouse-Szene samt zugehörigen Funktionen, Kamera-Steuerung per Mausrad, Zeitsteuerung per Taste "T". Nicht Teil von M1 (keine Gameplay-Systeme); Übernahme als eigener Schritt, Code replikationsfähig neu aufsetzen (kein `GetPlayerCharacter(0)`), Import-Checkliste `CLAUDE.md` Abschnitt 6 beachten.
