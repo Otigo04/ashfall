@@ -1,0 +1,49 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/PlayerState.h"
+#include "Player/AshfallLifeState.h"
+#include "AshfallPlayerState.generated.h"
+
+class AAshfallPlayerState;
+
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FAshfallOnLifeStateChanged, AAshfallPlayerState*, PlayerState, EAshfallLifeState, NewState);
+
+/**
+ * Replicated to everybody: per-player data that others must see. Name and UniqueNetId come from the engine base
+ * class and are not stored again. Only the server changes the life state.
+ */
+UCLASS()
+class ASHFALL_API AAshfallPlayerState : public APlayerState
+{
+	GENERATED_BODY()
+
+public:
+	AAshfallPlayerState();
+
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+	UFUNCTION(BlueprintPure, Category = "Ashfall|Life")
+	EAshfallLifeState GetLifeState() const { return LifeState; }
+
+	UFUNCTION(BlueprintPure, Category = "Ashfall|Life")
+	bool IsAlive() const { return LifeState == EAshfallLifeState::Alive; }
+
+	/** Server only. */
+	UFUNCTION(BlueprintCallable, Category = "Ashfall|Life")
+	void SetLifeState(EAshfallLifeState NewState);
+
+	UPROPERTY(BlueprintAssignable, Category = "Ashfall|Life")
+	FAshfallOnLifeStateChanged OnLifeStateChanged;
+
+protected:
+	UPROPERTY(ReplicatedUsing = OnRep_LifeState)
+	EAshfallLifeState LifeState = EAshfallLifeState::Alive;
+
+	UFUNCTION()
+	void OnRep_LifeState(EAshfallLifeState OldState);
+
+private:
+	/** Shared by the server setter and OnRep so the listen-server host sees its own changes too. */
+	void ApplyLifeState(EAshfallLifeState OldState);
+};

@@ -1,0 +1,280 @@
+#include "Player/AshfallPlayerController.h"
+
+#include "Blueprint/UserWidget.h"
+#include "Core/AshfallGameState.h"
+#include "Core/AshfallLog.h"
+#include "Engine/LocalPlayer.h"
+#include "EnhancedInputComponent.h"
+#include "EnhancedInputSubsystems.h"
+#include "InputAction.h"
+#include "InputActionValue.h"
+#include "InputMappingContext.h"
+#include "Player/AshfallCharacter.h"
+#include "Player/AshfallInteractable.h"
+#include "Player/AshfallPlayerState.h"
+
+#if !UE_BUILD_SHIPPING
+#include "DrawDebugHelpers.h"
+#include "Engine/Engine.h"
+#include "EngineUtils.h"
+#include "HAL/IConsoleManager.h"
+#include "TimerManager.h"
+
+static TAutoConsoleVariable<int32> CVarAshfallDebugOverlay(
+	TEXT("Ashfall.DebugOverlay"), 1,
+	TEXT("1 shows role, net mode, name, life state and flashlight over every pawn plus a status line, 0 hides it."),
+	ECVF_Default);
+
+static const TCHAR* NetModeText(ENetMode Mode)
+{
+	switch (Mode)
+	{
+	case NM_Standalone: return TEXT("Standalone");
+	case NM_ListenServer: return TEXT("ListenServer");
+	case NM_DedicatedServer: return TEXT("DedicatedServer");
+	case NM_Client: return TEXT("Client");
+	default: return TEXT("?");
+	}
+}
+
+static const TCHAR* RoleText(ENetRole Role)
+{
+	switch (Role)
+	{
+	case ROLE_Authority: return TEXT("Authority");
+	case ROLE_AutonomousProxy: return TEXT("AutonomousProxy");
+	case ROLE_SimulatedProxy: return TEXT("SimulatedProxy");
+	default: return TEXT("None");
+	}
+}
+
+// Ashfall.DebugPrintGameMode: GameMode exists on the server only, GameState everywhere.
+static FAutoConsoleCommandWithWorld GDebugPrintGameMode(
+	TEXT("Ashfall.DebugPrintGameMode"),
+	TEXT("Prints whether GameMode and GameState exist on this machine (the GameMode must be null on clients)."),
+	FConsoleCommandWithWorldDelegate::CreateLambda([](UWorld* World)
+	{
+		if (!World)
+		{
+			return;
+		}
+		const AGameModeBase* GameMode = World->GetAuthGameMode();
+		const AGameStateBase* GameState = World->GetGameState();
+		const FString Text = FString::Printf(TEXT("NetMode=%s | GameMode=%s | GameState=%s"), NetModeText(World->GetNetMode()),
+			GameMode ? *GameMode->GetClass()->GetName() : TEXT("NULL"),
+			GameState ? *GameState->GetClass()->GetName() : TEXT("NULL"));
+		UE_LOG(LogAshfall, Log, TEXT("DebugPrintGameMode: %s"), *Text);
+		if (GEngine)
+		{
+			GEngine->AddOnScreenDebugMessage(/*Key*/ 7101, 8.f, FColor::Cyan, Text);
+		}
+	}));
+#endif
+
+AAshfallPlayerController::AAshfallPlayerController()
+{
+	PrimaryActorTick.bCanEverTick = false;
+	// Every player streams World Partition cells around themselves (up to 4 players in different regions).
+	bEnableStreamingSource = true;
+}
+
+AAshfallCharacter* AAshfallPlayerController::GetAshfallCharacter() const
+{
+	return Cast<AAshfallCharacter>(GetPawn());
+}
+
+void AAshfallPlayerController::BeginPlay()
+{
+	Super::BeginPlay();
+	if (!IsLocalController())
+	{
+		return;
+	}
+	if (HUDWidgetClass)
+	{
+		HUDWidget = CreateWidget<UUserWidget>(this, HUDWidgetClass);
+		if (HUDWidget)
+		{
+			HUDWidget->AddToViewport();
+		}
+	}
+#if !UE_BUILD_SHIPPING
+	GetWorldTimerManager().SetTimer(DebugOverlayTimer, this, &AAshfallPlayerController::DrawDebugOverlay, 0.2f, true);
+#endif
+}
+
+void AAshfallPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+#if !UE_BUILD_SHIPPING
+	GetWorldTimerManager().ClearTimer(DebugOverlayTimer);
+#endif
+	if (HUDWidget)
+	{
+		HUDWidget->RemoveFromParent();
+		HUDWidget = nullptr;
+	}
+	Super::EndPlay(EndPlayReason);
+}
+
+void AAshfallPlayerController::SetupInputComponent()
+{
+	Super::SetupInputComponent();
+	// Only called for controllers with a local player: the mapping context is local, never on the server copy.
+	UEnhancedInputComponent* Input = Cast<UEnhancedInputComponent>(InputComponent);
+	UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer());
+	if (!Input || !Subsystem)
+	{
+		return;
+	}
+	if (DefaultMappingContext)
+	{
+		Subsystem->AddMappingContext(DefaultMappingContext, MappingContextPriority);
+	}
+	else
+	{
+		UE_LOG(LogAshfall, Warning, TEXT("%s has no DefaultMappingContext, there is no input."), *GetName());
+	}
+
+	if (MoveAction) { Input->BindAction(MoveAction, ETriggerEvent::Triggered, this, &AAshfallPlayerController::OnMove); }
+	if (LookAction) { Input->BindAction(LookAction, ETriggerEvent::Triggered, this, &AAshfallPlayerController::OnLook); }
+	if (JumpAction)
+	{
+		Input->BindAction(JumpAction, ETriggerEvent::Started, this, &AAshfallPlayerController::OnJumpStarted);
+		Input->BindAction(JumpAction, ETriggerEvent::Completed, this, &AAshfallPlayerController::OnJumpCompleted);
+	}
+	if (SprintAction)
+	{
+		Input->BindAction(SprintAction, ETriggerEvent::Started, this, &AAshfallPlayerController::OnSprintStarted);
+		Input->BindAction(SprintAction, ETriggerEvent::Completed, this, &AAshfallPlayerController::OnSprintCompleted);
+		Input->BindAction(SprintAction, ETriggerEvent::Canceled, this, &AAshfallPlayerController::OnSprintCompleted);
+	}
+	if (InteractAction) { Input->BindAction(InteractAction, ETriggerEvent::Started, this, &AAshfallPlayerController::OnInteract); }
+	if (FlashlightAction) { Input->BindAction(FlashlightAction, ETriggerEvent::Started, this, &AAshfallPlayerController::OnFlashlight); }
+}
+
+void AAshfallPlayerController::OnMove(const FInputActionValue& Value)
+{
+	APawn* ControlledPawn = GetPawn();
+	if (!ControlledPawn)
+	{
+		return;
+	}
+	const FVector2D Axis = Value.Get<FVector2D>();
+	const FRotator Yaw(0.f, GetControlRotation().Yaw, 0.f);
+	ControlledPawn->AddMovementInput(FRotationMatrix(Yaw).GetUnitAxis(EAxis::X), Axis.Y);
+	ControlledPawn->AddMovementInput(FRotationMatrix(Yaw).GetUnitAxis(EAxis::Y), Axis.X);
+}
+
+void AAshfallPlayerController::OnLook(const FInputActionValue& Value)
+{
+	const FVector2D Axis = Value.Get<FVector2D>() * LookSensitivity;
+	AddYawInput(Axis.X);
+	AddPitchInput(Axis.Y);
+}
+
+void AAshfallPlayerController::OnJumpStarted()
+{
+	if (AAshfallCharacter* Body = GetAshfallCharacter()) { Body->Jump(); }
+}
+
+void AAshfallPlayerController::OnJumpCompleted()
+{
+	if (AAshfallCharacter* Body = GetAshfallCharacter()) { Body->StopJumping(); }
+}
+
+void AAshfallPlayerController::OnSprintStarted()
+{
+	if (AAshfallCharacter* Body = GetAshfallCharacter()) { Body->SetSprintInput(true); }
+}
+
+void AAshfallPlayerController::OnSprintCompleted()
+{
+	if (AAshfallCharacter* Body = GetAshfallCharacter()) { Body->SetSprintInput(false); }
+}
+
+void AAshfallPlayerController::OnFlashlight()
+{
+	if (AAshfallCharacter* Body = GetAshfallCharacter()) { Body->RequestToggleFlashlight(); }
+}
+
+void AAshfallPlayerController::OnInteract()
+{
+	const AAshfallCharacter* Body = GetAshfallCharacter();
+	AActor* Focus = Body ? Body->GetFocusedInteractable() : nullptr;
+	if (IsValid(Focus))
+	{
+		Server_Interact(Focus);
+	}
+}
+
+void AAshfallPlayerController::Server_Interact_Implementation(AActor* Target)
+{
+	const AAshfallCharacter* Body = GetAshfallCharacter();
+	const AAshfallPlayerState* PS = GetPlayerState<AAshfallPlayerState>();
+	const FString Who = PS ? PS->GetPlayerName() : GetName();
+
+	if (!Body || !PS)
+	{
+		UE_LOG(LogAshfall, Warning, TEXT("Server_Interact rejected: '%s' has no pawn or player state."), *Who);
+		return;
+	}
+	if (!PS->IsAlive())
+	{
+		UE_LOG(LogAshfall, Warning, TEXT("Server_Interact rejected: '%s' is not alive."), *Who);
+		return;
+	}
+	if (!IsValid(Target) || !Target->Implements<UAshfallInteractable>())
+	{
+		UE_LOG(LogAshfall, Warning, TEXT("Server_Interact rejected: '%s' sent an invalid target."), *Who);
+		return;
+	}
+	const float Distance = FVector::Dist(Body->GetActorLocation(), Target->GetActorLocation());
+	const float Allowed = Body->GetInteractionMaxDistance() + InteractionLagToleranceCm;
+	if (Distance > Allowed)
+	{
+		UE_LOG(LogAshfall, Warning, TEXT("Server_Interact rejected: '%s' is %.0f cm from '%s' (max %.0f)."),
+			*Who, Distance, *Target->GetName(), Allowed);
+		return;
+	}
+	if (!IAshfallInteractable::Execute_CanInteract(Target, Body))
+	{
+		UE_LOG(LogAshfall, Log, TEXT("Server_Interact: '%s' cannot be used by '%s' right now."), *Target->GetName(), *Who);
+		return;
+	}
+	IAshfallInteractable::Execute_Interact(Target, GetPawn());
+}
+
+#if !UE_BUILD_SHIPPING
+void AAshfallPlayerController::DrawDebugOverlay()
+{
+	UWorld* World = GetWorld();
+	if (!World || !GEngine || CVarAshfallDebugOverlay.GetValueOnGameThread() == 0)
+	{
+		return;
+	}
+
+	// status line (local only)
+	const AAshfallGameState* GameState = World->GetGameState<AAshfallGameState>();
+	const FString Status = FString::Printf(TEXT("[%s]  players: %d  time of day: %.1f h"), NetModeText(World->GetNetMode()),
+		GameState ? GameState->PlayerArray.Num() : 0, GameState ? GameState->GetTimeOfDayHours() : 0.f);
+	GEngine->AddOnScreenDebugMessage(/*Key*/ 7100, 0.35f, FColor::Yellow, Status);
+
+	// over every pawn (local drawing, short lifetime, refreshed by this timer)
+	for (TActorIterator<AAshfallCharacter> It(World); It; ++It)
+	{
+		const AAshfallCharacter* Other = *It;
+		if (!IsValid(Other))
+		{
+			continue;
+		}
+		const AAshfallPlayerState* PS = Other->GetPlayerState<AAshfallPlayerState>();
+		const FString Text = FString::Printf(TEXT("%s\n%s | %s\n%s | light %s"),
+			PS ? *PS->GetPlayerName() : TEXT("(no player)"),
+			RoleText(Other->GetLocalRole()), NetModeText(World->GetNetMode()),
+			PS ? *UEnum::GetDisplayValueAsText(PS->GetLifeState()).ToString() : TEXT("-"),
+			Other->IsFlashlightOn() ? TEXT("on") : TEXT("off"));
+		const FColor Color = Other->IsLocallyControlled() ? FColor::Green : FColor::White;
+		DrawDebugString(World, Other->GetActorLocation() + FVector(0.f, 0.f, 130.f), Text, nullptr, Color, 0.25f, true, 1.f);
+	}
+}
+#endif

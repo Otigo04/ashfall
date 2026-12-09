@@ -1,0 +1,199 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Character.h"
+#include "AshfallCharacter.generated.h"
+
+class AAshfallPlayerState;
+class UAshfallShoulderViewComponent;
+class USpotLightComponent;
+
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FAshfallOnFocusedInteractableChanged, AActor*, NewFocus);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FAshfallOnFlashlightChanged, bool, bOn);
+
+/**
+ * The player body, replicated to everybody.
+ *  - Movement: standard CharacterMovement (replicated, client predicted), own subclass for the body turn.
+ *  - Camera: over the shoulder (UAshfallShoulderViewComponent, local only).
+ *  - Head: follows the view for every player. The local view is known directly; for other players the server
+ *    replicates a compressed view yaw (about 10x per second, only on change) and the engine already replicates pitch.
+ *  - Flashlight: persistent state through ReplicatedUsing, never a multicast, so late joiners see the right state.
+ *  - Interaction: local trace only for focus feedback; the use itself is a server RPC on the controller.
+ */
+UCLASS()
+class ASHFALL_API AAshfallCharacter : public ACharacter
+{
+	GENERATED_BODY()
+
+public:
+	AAshfallCharacter(const FObjectInitializer& ObjectInitializer);
+
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+	virtual void PawnClientRestart() override;
+	virtual void UnPossessed() override;
+
+	// ---- Input entry points (called by the owning controller, local only) ----
+	void SetSprintInput(bool bWantsSprint);
+	void RequestToggleFlashlight();
+
+	// ---- State ----
+	UFUNCTION(BlueprintPure, Category = "Ashfall|Flashlight")
+	bool IsFlashlightOn() const { return bFlashlightOn; }
+
+	UFUNCTION(BlueprintPure, Category = "Ashfall|Interaction")
+	AActor* GetFocusedInteractable() const { return FocusedInteractable.Get(); }
+
+	UFUNCTION(BlueprintPure, Category = "Ashfall|Interaction")
+	float GetInteractionMaxDistance() const { return InteractionMaxDistance; }
+
+	/** View rotation of this player, valid for local, server and remote copies. */
+	UFUNCTION(BlueprintPure, Category = "Ashfall|Look")
+	FRotator GetAimRotation() const;
+
+	/** Current head offset relative to the body, degrees (smoothed, what is drawn). */
+	UFUNCTION(BlueprintPure, Category = "Ashfall|Look")
+	void GetHeadLook(float& OutYaw, float& OutPitch) const { OutYaw = SmoothHeadYaw; OutPitch = SmoothHeadPitch; }
+
+	UPROPERTY(BlueprintAssignable, Category = "Ashfall|Interaction")
+	FAshfallOnFocusedInteractableChanged OnFocusedInteractableChanged;
+
+	UPROPERTY(BlueprintAssignable, Category = "Ashfall|Flashlight")
+	FAshfallOnFlashlightChanged OnFlashlightChanged;
+
+protected:
+	// ---- Components ----
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
+	TObjectPtr<UAshfallShoulderViewComponent> ShoulderView;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
+	TObjectPtr<USpotLightComponent> Flashlight;
+
+	// ---- Tuning: movement ----
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ashfall|Movement", meta = (ClampMin = "0"))
+	float WalkSpeed = 250.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ashfall|Movement", meta = (ClampMin = "0"))
+	float SprintSpeed = 450.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ashfall|Movement", meta = (ClampMin = "0"))
+	float JumpVelocity = 380.f;
+
+	// ---- Tuning: head look ----
+	/** The head cannot turn further than this away from the body (degrees). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ashfall|Look", meta = (ClampMin = "0", ClampMax = "120"))
+	float HeadMaxYawDegrees = 80.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ashfall|Look", meta = (ClampMin = "0", ClampMax = "80"))
+	float HeadMaxPitchDegrees = 45.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ashfall|Look", meta = (ClampMin = "0"))
+	float HeadTurnInterpSpeed = 12.f;
+
+	/** Share of the head turn done by the neck bone, the rest by the head bone. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ashfall|Look", meta = (ClampMin = "0", ClampMax = "1"))
+	float NeckShare = 0.4f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ashfall|Look")
+	FName NeckBoneName = TEXT("neck_01");
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ashfall|Look")
+	FName HeadBoneName = TEXT("head");
+
+	/** Seconds between checks whether the view yaw must be sent to other players. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ashfall|Look|Network", meta = (ClampMin = "0.02"))
+	float AimReplicationIntervalSeconds = 0.1f;
+
+	/** The view yaw is only sent again after changing by more than this (degrees). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ashfall|Look|Network", meta = (ClampMin = "0"))
+	float AimReplicationThresholdDegrees = 1.5f;
+
+	// ---- Tuning: interaction ----
+	/** How far from the character the focus trace reaches (cm). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ashfall|Interaction", meta = (ClampMin = "0"))
+	float InteractionRange = 250.f;
+
+	/** The server rejects interactions beyond this distance (cm): range plus a tolerance for lag. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ashfall|Interaction", meta = (ClampMin = "0"))
+	float InteractionMaxDistance = 350.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ashfall|Interaction", meta = (ClampMin = "0.02"))
+	float InteractionTraceIntervalSeconds = 0.1f;
+
+	// ---- Tuning: flashlight (light budget: no shadows by default) ----
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ashfall|Flashlight")
+	float FlashlightIntensity = 8000.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ashfall|Flashlight")
+	float FlashlightAttenuationRadius = 2200.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ashfall|Flashlight")
+	float FlashlightInnerConeDegrees = 10.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ashfall|Flashlight")
+	float FlashlightOuterConeDegrees = 32.f;
+
+	/** Warm light against the cold environment. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ashfall|Flashlight")
+	FLinearColor FlashlightColor = FLinearColor(1.f, 0.82f, 0.58f);
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ashfall|Flashlight")
+	bool bFlashlightCastShadows = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ashfall|Flashlight")
+	float FlashlightMaxDrawDistance = 4500.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ashfall|Flashlight")
+	float FlashlightMaxDistanceFadeRange = 800.f;
+
+	/** Position of the light relative to the capsule. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ashfall|Flashlight")
+	FVector FlashlightOffset = FVector(25.f, 18.f, 55.f);
+
+	// ---- Replicated state ----
+	UPROPERTY(ReplicatedUsing = OnRep_FlashlightOn)
+	bool bFlashlightOn = false;
+
+	/** View yaw for the other players' copies of this character (not sent to the owner, who knows it). */
+	UPROPERTY(Replicated)
+	uint16 ReplicatedAimYaw = 0;
+
+	UFUNCTION()
+	void OnRep_FlashlightOn();
+
+	UFUNCTION(Server, Reliable)
+	void Server_SetFlashlight(bool bOn);
+
+	UFUNCTION(Server, Reliable)
+	void Server_SetSprinting(bool bSprint);
+
+private:
+	void ApplyFlashlightState();
+	void ApplyFlashlightTuning();
+	void ApplySpeed(bool bSprint);
+
+	void StartLocalTimers();
+	void StopLocalTimers();
+	void UpdateInteractionFocus();
+	void SetFocusedInteractable(AActor* NewFocus);
+	void UpdateReplicatedAim();
+
+	void RebuildHeadBones();
+	void OnBoneTransformsFinalized();
+	void RotateBoneSubtree(TArray<FTransform>& ComponentSpace, int32 BoneIndex, const TArray<int32>& Subtree,
+		float Yaw, float Pitch) const;
+
+	TWeakObjectPtr<AActor> FocusedInteractable;
+	FTimerHandle InteractionTimer;
+	FTimerHandle AimReplicationTimer;
+	FDelegateHandle BoneFinalizedHandle;
+
+	int32 NeckBoneIndex = INDEX_NONE;
+	int32 HeadBoneIndex = INDEX_NONE;
+	TArray<int32> NeckSubtree;
+	TArray<int32> HeadSubtree;
+	float SmoothHeadYaw = 0.f;
+	float SmoothHeadPitch = 0.f;
+	bool bSprintRequested = false;
+};

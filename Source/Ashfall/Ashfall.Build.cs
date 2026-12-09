@@ -15,7 +15,7 @@ public class Ashfall : ModuleRules
 		PublicDependencyModuleNames.AddRange(new string[]
 		{
 			"Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput", "GameplayTags", "NetCore",
-			"UMG", "AIModule", "DeveloperSettings"
+			"UMG", "AIModule", "DeveloperSettings", "CoreOnline"
 		});
 
 		PrivateDependencyModuleNames.AddRange(new string[]

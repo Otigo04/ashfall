@@ -1,0 +1,390 @@
+#include "Player/AshfallCharacter.h"
+
+#include "Camera/PlayerCameraManager.h"
+#include "Components/CapsuleComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Components/SpotLightComponent.h"
+#include "Core/AshfallCollision.h"
+#include "Core/AshfallLog.h"
+#include "Engine/SkeletalMesh.h"
+#include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
+#include "Net/UnrealNetwork.h"
+#include "Player/AshfallInteractable.h"
+#include "Player/AshfallMovementComponent.h"
+#include "Player/AshfallPlayerState.h"
+#include "Player/AshfallShoulderViewComponent.h"
+#include "TimerManager.h"
+
+AAshfallCharacter::AAshfallCharacter(const FObjectInitializer& ObjectInitializer)
+	: Super(ObjectInitializer.SetDefaultSubobjectClass<UAshfallMovementComponent>(ACharacter::CharacterMovementComponentName))
+{
+	// No tick: movement ticks itself, head look runs after animation, everything else uses timers or OnRep.
+	PrimaryActorTick.bCanEverTick = false;
+	bReplicates = true;
+	SetReplicateMovement(true);
+
+	bUseControllerRotationYaw = false;
+	bUseControllerRotationPitch = false;
+	bUseControllerRotationRoll = false;
+
+	GetCapsuleComponent()->InitCapsuleSize(34.f, 88.f);
+	GetMesh()->SetRelativeLocationAndRotation(FVector(0.f, 0.f, -88.f), FRotator(0.f, -90.f, 0.f));
+
+	UCharacterMovementComponent* Movement = GetCharacterMovement();
+	Movement->MaxWalkSpeed = WalkSpeed;
+	Movement->JumpZVelocity = JumpVelocity;
+	Movement->BrakingDecelerationWalking = 1400.f;
+	Movement->NavAgentProps.bCanCrouch = true;
+
+	ShoulderView = CreateDefaultSubobject<UAshfallShoulderViewComponent>(TEXT("ShoulderView"));
+
+	Flashlight = CreateDefaultSubobject<USpotLightComponent>(TEXT("Flashlight"));
+	Flashlight->SetupAttachment(GetRootComponent());
+	Flashlight->SetVisibility(false);
+	Flashlight->bAffectsWorld = false;
+	ApplyFlashlightTuning();
+}
+
+void AAshfallCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(AAshfallCharacter, bFlashlightOn);
+	// The owner reads its own view locally, so the yaw is only sent to the other players.
+	DOREPLIFETIME_CONDITION(AAshfallCharacter, ReplicatedAimYaw, COND_SkipOwner);
+}
+
+void AAshfallCharacter::BeginPlay()
+{
+	Super::BeginPlay();
+
+	ApplyFlashlightTuning();
+	ApplyFlashlightState();
+	ApplySpeed(false);
+	RebuildHeadBones();
+	if (USkeletalMeshComponent* MeshComponent = GetMesh())
+	{
+		BoneFinalizedHandle = MeshComponent->RegisterOnBoneTransformsFinalizedDelegate(
+			FOnBoneTransformsFinalizedMultiCast::FDelegate::CreateUObject(this, &AAshfallCharacter::OnBoneTransformsFinalized));
+	}
+
+	if (HasAuthority())
+	{
+		GetWorldTimerManager().SetTimer(AimReplicationTimer, this, &AAshfallCharacter::UpdateReplicatedAim,
+			FMath::Max(AimReplicationIntervalSeconds, 0.02f), true);
+	}
+	if (IsLocallyControlled())
+	{
+		StartLocalTimers();
+	}
+	UE_LOG(LogAshfall, Log, TEXT("Character %s BeginPlay: Role=%d NetMode=%d"), *GetName(),
+		static_cast<int32>(GetLocalRole()), static_cast<int32>(GetNetMode()));
+}
+
+void AAshfallCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	StopLocalTimers();
+	GetWorldTimerManager().ClearTimer(AimReplicationTimer);
+	if (USkeletalMeshComponent* MeshComponent = GetMesh())
+	{
+		if (BoneFinalizedHandle.IsValid())
+		{
+			MeshComponent->UnregisterOnBoneTransformsFinalizedDelegate(BoneFinalizedHandle);
+		}
+	}
+	BoneFinalizedHandle.Reset();
+	Super::EndPlay(EndPlayReason);
+}
+
+void AAshfallCharacter::PawnClientRestart()
+{
+	Super::PawnClientRestart();
+	if (IsLocallyControlled())
+	{
+		StartLocalTimers();
+	}
+}
+
+void AAshfallCharacter::UnPossessed()
+{
+	StopLocalTimers();
+	SetFocusedInteractable(nullptr);
+	Super::UnPossessed();
+}
+
+// ---------------------------------------------------------------- sprint
+
+void AAshfallCharacter::SetSprintInput(bool bWantsSprint)
+{
+	// M2: simple variant. The client switches at once (no wait), the server is told by RPC.
+	// A saved-move flag in the movement component is the clean solution and comes with stamina (M3a).
+	bSprintRequested = bWantsSprint;
+	ApplySpeed(bWantsSprint);
+	if (!HasAuthority())
+	{
+		Server_SetSprinting(bWantsSprint);
+	}
+}
+
+void AAshfallCharacter::Server_SetSprinting_Implementation(bool bSprint)
+{
+	const AAshfallPlayerState* PS = GetPlayerState<AAshfallPlayerState>();
+	if (PS && !PS->IsAlive())
+	{
+		UE_LOG(LogAshfall, Warning, TEXT("Server: '%s' tried to sprint while not alive."), *PS->GetPlayerName());
+		return;
+	}
+	ApplySpeed(bSprint);
+}
+
+void AAshfallCharacter::ApplySpeed(bool bSprint)
+{
+	if (UCharacterMovementComponent* Movement = GetCharacterMovement())
+	{
+		Movement->MaxWalkSpeed = bSprint ? SprintSpeed : WalkSpeed;
+		Movement->JumpZVelocity = JumpVelocity;
+	}
+}
+
+// ---------------------------------------------------------------- flashlight
+
+void AAshfallCharacter::RequestToggleFlashlight()
+{
+	Server_SetFlashlight(!bFlashlightOn);
+}
+
+void AAshfallCharacter::Server_SetFlashlight_Implementation(bool bOn)
+{
+	const AAshfallPlayerState* PS = GetPlayerState<AAshfallPlayerState>();
+	if (PS && !PS->IsAlive())
+	{
+		UE_LOG(LogAshfall, Warning, TEXT("Server: '%s' tried to switch the flashlight while not alive."), *PS->GetPlayerName());
+		return;
+	}
+	if (bFlashlightOn == bOn)
+	{
+		return;
+	}
+	bFlashlightOn = bOn;
+	ApplyFlashlightState();   // the host (and a dedicated server) never gets the OnRep
+	ForceNetUpdate();
+}
+
+void AAshfallCharacter::OnRep_FlashlightOn()
+{
+	ApplyFlashlightState();
+}
+
+void AAshfallCharacter::ApplyFlashlightState()
+{
+	if (IsValid(Flashlight))
+	{
+		Flashlight->SetVisibility(bFlashlightOn);
+		Flashlight->bAffectsWorld = bFlashlightOn;
+		Flashlight->MarkRenderStateDirty();
+	}
+	OnFlashlightChanged.Broadcast(bFlashlightOn);
+}
+
+void AAshfallCharacter::ApplyFlashlightTuning()
+{
+	if (!IsValid(Flashlight))
+	{
+		return;
+	}
+	Flashlight->SetRelativeLocation(FlashlightOffset);
+	Flashlight->SetIntensity(FlashlightIntensity);
+	Flashlight->SetAttenuationRadius(FlashlightAttenuationRadius);
+	Flashlight->SetInnerConeAngle(FlashlightInnerConeDegrees);
+	Flashlight->SetOuterConeAngle(FlashlightOuterConeDegrees);
+	Flashlight->SetLightColor(FlashlightColor);
+	Flashlight->SetCastShadows(bFlashlightCastShadows);
+	Flashlight->MaxDrawDistance = FlashlightMaxDrawDistance;
+	Flashlight->MaxDistanceFadeRange = FlashlightMaxDistanceFadeRange;
+}
+
+// ---------------------------------------------------------------- interaction focus (local only)
+
+void AAshfallCharacter::StartLocalTimers()
+{
+	if (!GetWorldTimerManager().IsTimerActive(InteractionTimer))
+	{
+		GetWorldTimerManager().SetTimer(InteractionTimer, this, &AAshfallCharacter::UpdateInteractionFocus,
+			FMath::Max(InteractionTraceIntervalSeconds, 0.02f), true);
+	}
+}
+
+void AAshfallCharacter::StopLocalTimers()
+{
+	GetWorldTimerManager().ClearTimer(InteractionTimer);
+}
+
+void AAshfallCharacter::UpdateInteractionFocus()
+{
+	const APlayerController* PC = Cast<APlayerController>(GetController());
+	if (!IsLocallyControlled() || !PC || !PC->PlayerCameraManager)
+	{
+		SetFocusedInteractable(nullptr);
+		return;
+	}
+
+	// Trace from the camera along the view, so it matches the crosshair; then check the reach from the body.
+	const FVector Start = PC->PlayerCameraManager->GetCameraLocation();
+	const FVector Direction = PC->GetControlRotation().Vector();
+	const float CameraToBody = FVector::Dist(Start, GetActorLocation());
+	const FVector End = Start + Direction * (CameraToBody + InteractionRange);
+
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(AshfallInteractTrace), false, this);
+	FHitResult Hit;
+	AActor* NewFocus = nullptr;
+	if (GetWorld()->LineTraceSingleByChannel(Hit, Start, End, ASHFALL_TRACE_INTERACT, Params))
+	{
+		AActor* HitActor = Hit.GetActor();
+		if (IsValid(HitActor) && HitActor->Implements<UAshfallInteractable>()
+			&& FVector::Dist(GetActorLocation(), Hit.ImpactPoint) <= InteractionRange)
+		{
+			NewFocus = HitActor;
+		}
+	}
+	SetFocusedInteractable(NewFocus);
+}
+
+void AAshfallCharacter::SetFocusedInteractable(AActor* NewFocus)
+{
+	if (FocusedInteractable.Get() == NewFocus)
+	{
+		return;
+	}
+	FocusedInteractable = NewFocus;
+	OnFocusedInteractableChanged.Broadcast(NewFocus);
+}
+
+// ---------------------------------------------------------------- head look
+
+FRotator AAshfallCharacter::GetAimRotation() const
+{
+	if (Controller)
+	{
+		return Controller->GetControlRotation();   // local player and the server's copy of every player
+	}
+	// copy on another machine: pitch comes from the engine, yaw from our compressed property
+	return FRotator(FRotator::NormalizeAxis(GetBaseAimRotation().Pitch), FRotator::DecompressAxisFromShort(ReplicatedAimYaw), 0.f);
+}
+
+void AAshfallCharacter::UpdateReplicatedAim()
+{
+	if (!Controller)
+	{
+		return;
+	}
+	const uint16 Compressed = FRotator::CompressAxisToShort(Controller->GetControlRotation().Yaw);
+	const float Difference = FMath::Abs(FRotator::NormalizeAxis(
+		FRotator::DecompressAxisFromShort(Compressed) - FRotator::DecompressAxisFromShort(ReplicatedAimYaw)));
+	if (Difference > AimReplicationThresholdDegrees)
+	{
+		ReplicatedAimYaw = Compressed;   // replicates only on change, no per-frame traffic
+	}
+}
+
+void AAshfallCharacter::RebuildHeadBones()
+{
+	NeckBoneIndex = HeadBoneIndex = INDEX_NONE;
+	NeckSubtree.Reset();
+	HeadSubtree.Reset();
+
+	const USkeletalMeshComponent* MeshComponent = GetMesh();
+	const USkeletalMesh* Asset = MeshComponent ? MeshComponent->GetSkeletalMeshAsset() : nullptr;
+	if (!Asset)
+	{
+		return;
+	}
+	NeckBoneIndex = MeshComponent->GetBoneIndex(NeckBoneName);
+	HeadBoneIndex = MeshComponent->GetBoneIndex(HeadBoneName);
+	if (NeckBoneIndex == INDEX_NONE || HeadBoneIndex == INDEX_NONE)
+	{
+		NeckBoneIndex = HeadBoneIndex = INDEX_NONE;
+		UE_LOG(LogAshfall, Verbose, TEXT("Character %s: mesh has no '%s'/'%s' bone, head look disabled."),
+			*GetName(), *NeckBoneName.ToString(), *HeadBoneName.ToString());
+		return;
+	}
+
+	// Bone indices are ordered parent before child, so one pass collects every descendant.
+	const FReferenceSkeleton& Skeleton = Asset->GetRefSkeleton();
+	auto Collect = [&Skeleton](int32 Root, TArray<int32>& Out)
+	{
+		TSet<int32> Members;
+		Members.Add(Root);
+		for (int32 Index = Root + 1; Index < Skeleton.GetNum(); ++Index)
+		{
+			if (Members.Contains(Skeleton.GetParentIndex(Index)))
+			{
+				Members.Add(Index);
+				Out.Add(Index);
+			}
+		}
+	};
+	Collect(NeckBoneIndex, NeckSubtree);
+	Collect(HeadBoneIndex, HeadSubtree);
+}
+
+void AAshfallCharacter::OnBoneTransformsFinalized()
+{
+	USkeletalMeshComponent* MeshComponent = GetMesh();
+	if (!MeshComponent || NeckBoneIndex == INDEX_NONE || !GetWorld())
+	{
+		return;
+	}
+
+	const FRotator Aim = GetAimRotation();
+	const float YawToView = FRotator::NormalizeAxis(Aim.Yaw - GetActorRotation().Yaw);
+	const float TargetYaw = FMath::Clamp(YawToView, -HeadMaxYawDegrees, HeadMaxYawDegrees);
+	const float TargetPitch = FMath::Clamp(FRotator::NormalizeAxis(Aim.Pitch), -HeadMaxPitchDegrees, HeadMaxPitchDegrees);
+
+	const float DeltaTime = GetWorld()->GetDeltaSeconds();
+	SmoothHeadYaw = FMath::FInterpTo(SmoothHeadYaw, TargetYaw, DeltaTime, HeadTurnInterpSpeed);
+	SmoothHeadPitch = FMath::FInterpTo(SmoothHeadPitch, TargetPitch, DeltaTime, HeadTurnInterpSpeed);
+
+	// After the animation is finalized this is the pose that gets drawn; the head bones are turned here.
+	TArray<FTransform>& ComponentSpace = const_cast<TArray<FTransform>&>(MeshComponent->GetComponentSpaceTransforms());
+	if (ComponentSpace.IsValidIndex(NeckBoneIndex) && ComponentSpace.IsValidIndex(HeadBoneIndex))
+	{
+		RotateBoneSubtree(ComponentSpace, NeckBoneIndex, NeckSubtree, SmoothHeadYaw * NeckShare, SmoothHeadPitch * NeckShare);
+		RotateBoneSubtree(ComponentSpace, HeadBoneIndex, HeadSubtree, SmoothHeadYaw * (1.f - NeckShare), SmoothHeadPitch * (1.f - NeckShare));
+	}
+
+	// The flashlight points where the player looks, on every machine.
+	if (bFlashlightOn && IsValid(Flashlight))
+	{
+		Flashlight->SetWorldRotation(Aim);
+	}
+}
+
+void AAshfallCharacter::RotateBoneSubtree(TArray<FTransform>& ComponentSpace, int32 BoneIndex,
+	const TArray<int32>& Subtree, float Yaw, float Pitch) const
+{
+	if (FMath::IsNearlyZero(Yaw, 0.01f) && FMath::IsNearlyZero(Pitch, 0.01f))
+	{
+		return;
+	}
+	// The turn is meant in character space (yaw about up, pitch about right); the mesh sits rotated inside the
+	// capsule, so express it in the mesh's component space: Qc = Rel^-1 * Q * Rel.
+	const FQuat Rel = GetMesh()->GetRelativeRotation().Quaternion();
+	const FQuat Local = FRotator(Pitch, Yaw, 0.f).Quaternion();
+	const FQuat Delta = Rel.Inverse() * Local * Rel;
+
+	const FVector Pivot = ComponentSpace[BoneIndex].GetLocation();
+	auto Rotate = [&](int32 Index)
+	{
+		FTransform& Bone = ComponentSpace[Index];
+		Bone.SetLocation(Pivot + Delta.RotateVector(Bone.GetLocation() - Pivot));
+		Bone.SetRotation((Delta * Bone.GetRotation()).GetNormalized());
+	};
+	Rotate(BoneIndex);
+	for (const int32 Index : Subtree)
+	{
+		if (ComponentSpace.IsValidIndex(Index))
+		{
+			Rotate(Index);
+		}
+	}
+}

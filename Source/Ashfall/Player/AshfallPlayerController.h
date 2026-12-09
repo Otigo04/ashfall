@@ -1,0 +1,94 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/PlayerController.h"
+#include "AshfallPlayerController.generated.h"
+
+class AAshfallCharacter;
+class UInputAction;
+class UInputMappingContext;
+class UUserWidget;
+struct FInputActionValue;
+
+/**
+ * Owning client + server. Input handling, UI root, World Partition streaming source, and the server RPC entry
+ * point for actions that go through the controller. Input actions and the mapping context are plain properties
+ * (assigned in BP_AshfallPlayerController), no asset paths in code.
+ */
+UCLASS()
+class ASHFALL_API AAshfallPlayerController : public APlayerController
+{
+	GENERATED_BODY()
+
+public:
+	AAshfallPlayerController();
+
+	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
+	/** Server RPC: use the thing the player has in focus. The server checks everything again. */
+	UFUNCTION(Server, Reliable)
+	void Server_Interact(AActor* Target);
+
+protected:
+	virtual void SetupInputComponent() override;
+
+	// ---- Input assets (BP_AshfallPlayerController) ----
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ashfall|Input")
+	TObjectPtr<UInputMappingContext> DefaultMappingContext;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ashfall|Input")
+	int32 MappingContextPriority = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ashfall|Input")
+	TObjectPtr<UInputAction> MoveAction;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ashfall|Input")
+	TObjectPtr<UInputAction> LookAction;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ashfall|Input")
+	TObjectPtr<UInputAction> JumpAction;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ashfall|Input")
+	TObjectPtr<UInputAction> SprintAction;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ashfall|Input")
+	TObjectPtr<UInputAction> InteractAction;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ashfall|Input")
+	TObjectPtr<UInputAction> FlashlightAction;
+
+	/** Scales mouse/stick look input. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ashfall|Input", meta = (ClampMin = "0"))
+	float LookSensitivity = 1.f;
+
+	// ---- UI root (stub) ----
+	/** Created for the local player only. Widgets show state, they never contain gameplay logic. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ashfall|UI")
+	TSubclassOf<UUserWidget> HUDWidgetClass;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UUserWidget> HUDWidget;
+
+	// ---- Tuning: server validation of Server_Interact ----
+	/** Extra distance (cm) on top of the character's InteractionMaxDistance for network lag. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ashfall|Interaction", meta = (ClampMin = "0"))
+	float InteractionLagToleranceCm = 50.f;
+
+private:
+	void OnMove(const FInputActionValue& Value);
+	void OnLook(const FInputActionValue& Value);
+	void OnJumpStarted();
+	void OnJumpCompleted();
+	void OnSprintStarted();
+	void OnSprintCompleted();
+	void OnInteract();
+	void OnFlashlight();
+
+	AAshfallCharacter* GetAshfallCharacter() const;
+
+#if !UE_BUILD_SHIPPING
+	void DrawDebugOverlay();
+	FTimerHandle DebugOverlayTimer;
+#endif
+};
