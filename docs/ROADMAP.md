@@ -1,0 +1,20 @@
+# Ashfall - Roadmap (Markdown-Fassung der Roadmap vom 2026-12-09)
+
+Kritischer Pfad: M1 -> M2 -> M3 -> M4 -> M5. Jeder Meilenstein ist erst fertig, wenn er im 2-Spieler-Listen-Server-PIE besteht (ab M3 zusaetzlich 3-4 Spieler).
+
+| # | Meilenstein | haengt ab von | Groesse | Ergebnis | Status |
+|---|---|---|---|---|---|
+| M1 | Projekt-Setup | - | S | Leeres C++-Projekt, Listen Server (ohne Session), World Partition, Streaming-Source pro Spieler | in Arbeit |
+| M2 | Framework und Testlevel | M1 | S | 5 Framework-Klassen, 2 Spieler im Testlevel | offen |
+| M3 | Vitals, Inventar, Interaktion | M2 | L | Survival-Schleife, Loot-Container mit Server-Lock | offen |
+| M4 | Kampf und Laerm-Events | M3 | M | Nah-/Fernkampf, Downed/Revive, Noise | offen |
+| M5 | Zombie-KI | M4 | L | Zombies hoeren, sehen, jagen (Server) | offen |
+| M6 | Basisbau | M3 | L | Snapping, Server-Validierung, Strukturintegritaet | offen |
+| M7 | Save/Load | M3 | M | Host-Speicherstand, Profile per UniqueNetId | offen |
+| M8 | Handel, Fraktionen, Quests | M3, M5 | L | Haendler, geteilte Quests, Menschen-NPCs | offen |
+| A | Art-Pipeline und Overcast-Licht | M1 | M | Palettenatlas, Master-Materialien, Licht-Prototyp | offen |
+
+## Abweichung (Entscheidung 2026-12-09)
+M1 startet als Listen Server **ohne Session**. Steam-Sessions (Create/Find/Join) folgen in einem eigenen Arbeitsschritt; Steam-Plugins sind aktiviert, aktives Subsystem ist NULL.
+
+Details pro Meilenstein: `docs/milestones/`. Die urspruengliche PDF-Roadmap liegt bei Orhan.
