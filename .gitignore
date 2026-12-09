@@ -85,3 +85,7 @@ Thumbs.db
 
 # Claude Code local settings
 .claude/settings.local.json
+
+# Raw / unreviewed source data (large, legal status unclear) - back up locally or in cloud
+ExternalAssets/AI_Raw/
+ExternalAssets/Audio_Raw/

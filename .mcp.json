@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "unreal-mcp": {
+      "type": "stdio",
+      "command": "C:/Users/Otigo/AppData/Local/Programs/Python/Python313/python.exe",
+      "args": ["C:/Users/Otigo/.claude/unreal-mcp-bridge/bridge.py"]
+    }
+  }
+}
