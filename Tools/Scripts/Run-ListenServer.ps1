@@ -1,10 +1,10 @@
 <#
 .SYNOPSIS  Startet Host (Listen Server) und einen Client als Standalone-Instanzen (M1 Test 8).
-.PARAMETER Map  Kartenname (Standard: L_Test_M1)
+.PARAMETER Map  Kartenname (Standard: L_Test_Framework)
 #>
 param(
   [string]$EnginePath = 'F:\UE5\UE_5.8',
-  [string]$Map = '/Game/Ashfall/Maps/L_Test_M1'
+  [string]$Map = '/Game/Ashfall/Maps/L_Test_Framework'
 )
 $Project = Resolve-Path (Join-Path $PSScriptRoot '..\..\Ashfall.uproject')
 $Editor = Join-Path $EnginePath 'Engine\Binaries\Win64\UnrealEditor.exe'
