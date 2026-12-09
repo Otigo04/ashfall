@@ -5,6 +5,8 @@ public class Ashfall : ModuleRules
 	public Ashfall(ReadOnlyTargetRules Target) : base(Target)
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
+		// Unity builds merge .cpp files; the imported code has same-named helpers in anonymous namespaces (Load, Facing) that then collide.
+		bUseUnity = false;
 
 		// Headers live next to their .cpp in feature folders (Core/, Player/, ...).
 		// Include them as "Core/AshfallLog.h" via the module root.
