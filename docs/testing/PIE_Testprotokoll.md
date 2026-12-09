@@ -23,3 +23,29 @@ Output-Log-Auffälligkeiten (`Error`, `Accessed None`, `Ensure`):
 | Map | Aufloesung | Host-FPS | stat net (Leerlauf) | Datum |
 |---|---|---|---|---|
 | L_Test_M1 | | | | |
+
+---
+
+## Lauf 2026-12-09 (M1-Abnahme, Standalone-Instanzen)
+
+| Feld | Wert |
+|---|---|
+| Datum | 2026-12-09 |
+| Build / Commit | `45598c8` |
+| Net Mode | Listen Server (2 Standalone-Instanzen, `Tools/Scripts/Run-ListenServer.ps1`) |
+| Spieleranzahl | 2 |
+| Map | `L_Test_M1` |
+
+| # | Testschritt | Ergebnis | Notizen |
+|---|---|---|---|
+| 1 | 2 Spieler, Listen Server | ✓ | Host + Client verbunden, beide spawnen |
+| 2 | Host bewegt sich, Client sieht es | ✓ | |
+| 3 | Client bewegt sich, Host sieht es | ✓ | |
+| 4 | WP-Zellen bei A/B | ✓ | Client bei X=-380 m, Host bei A: > Loading Range (384 m) Abstand. Client lädt Zellen nach, kein Durchfallen (Z=154). Host: "Server Streaming Disabled", alle 66 Zellen geladen (kein 2D-Plot auf dem Host, erwartet). |
+| 5 | Disconnect / Rejoin | ✓ | Client-Fenster geschlossen und neu verbunden |
+| 6 | stat fps / stat net Referenz | offen | Host-FPS ca. 107-131 (Leerlauf); `stat net` noch nicht notiert |
+| 7 | Output-Log ohne Projektfehler | offen | |
+| 8 | Standalone, 2 Instanzen | ✓ | Erst nach Fix `bUseSteamNetworking=false` (sonst `NetDriverListenFailure`) |
+| 9 | Frischer Clone baut | offen | |
+
+Hinweis: WP-Server-Streaming ist auf `L_Test_M1` aus (Host lädt die ganze Karte). Für die große Open-World-Karte `wp.Runtime.EnableServerStreaming=1` einplanen.
