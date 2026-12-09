@@ -64,3 +64,16 @@ Assets were authored in ForgottenIsland by Orhan with Claude (Blender MCP, gener
 2. Packages copied to their original `/Game/...` paths, then moved in the editor (`AssetTools.rename_assets`, 653 assets) with temporary `[CoreRedirects]` for classes and packages.
 3. Every asset re-saved, redirectors removed, temporary redirects deleted from `DefaultEngine.ini`. Check afterwards: all 656 assets load, all Blueprints compile, the warehouse map starts with `BP_FIGameMode`, the AI runs.
 4. Pitfall found: `EditorAssetLibrary.delete_asset` on an old redirector path deletes the *moved* asset. Never do that.
+
+## Verification (2026-12-09)
+
+- C++: all 82 ForgottenIsland source files exist in `Source/Ashfall` (renamed). Content: every asset reachable from the warehouse scene, player, enemies, items, UI, weapons and audio was imported (656 packages).
+- Not imported on purpose: other maps (`L_Island01`, `L_SkyIsland`, `TestIsland`, `CharacterTest`), UE template content (`LevelPrototyping`, `ThirdPerson` map/GameMode), 62 unreferenced Epic Mannequin animations (`MM_Death_*` etc., nothing in code or Blueprints references them; copy from ForgottenIsland if needed).
+- Headless self-tests on a copy of the warehouse map with one Raider + one Marksman, all ran clean: `-AshfallWeaponTest -AshfallTestInventory` (F pickup, Tab, bandage use, drag, R rotate, weapon slots, drop, reload from backpack, body search), `-AshfallTestCombat` (Raider killed, Marksman patrols), `-AshfallTestAI` (patrol, take cover, peek, hide), `-AshfallTestLife`.
+- Editor PIE, 1 player, `L_Warehouse_TestScene`: all 6 sampled enemies moved several metres within 6 s.
+
+## Traps
+
+- **Enemies stand still / "NPCs do not move":** (1) PIE with 2 players (listen server + client) shows frozen, non-replicated enemies in the client window. Config now defaults to 1 standalone player (`DefaultEditorPerProjectUserSettings.ini`); switch back to 2 clients for multiplayer tests. (2) A `RecastNavMesh-Default` saved from a commandlet is stale. Delete it in the editor and let it regenerate (`RuntimeGeneration=Dynamic`), then save the map from the editor.
+- **Unity build:** the imported code has same-named helpers in anonymous namespaces (`Load`, `Facing`); `bUseUnity = false` in `Ashfall.Build.cs`.
+- **Run from Git Bash:** `/Game/...` arguments get mangled; use PowerShell `Start-Process`.
