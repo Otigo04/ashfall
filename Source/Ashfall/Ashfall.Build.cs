@@ -12,7 +12,13 @@ public class Ashfall : ModuleRules
 
 		PublicDependencyModuleNames.AddRange(new string[]
 		{
-			"Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput", "GameplayTags", "NetCore"
+			"Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput", "GameplayTags", "NetCore",
+			"UMG", "AIModule", "DeveloperSettings"
+		});
+
+		PrivateDependencyModuleNames.AddRange(new string[]
+		{
+			"Slate", "SlateCore", "AnimationCore", "NavigationSystem", "GameplayTasks"
 		});
 
 		// OnlineSubsystem / OnlineSubsystemUtils are added once session code exists (Steam session step).
