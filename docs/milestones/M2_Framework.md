@@ -1,6 +1,6 @@
 # M2 – Framework und Testlevel
 
-> **Status:** offen · **Größe:** S (1–2 Wochen) · **Hängt ab von:** M1 (Definition of Done erfüllt) · **Nächster Meilenstein:** M3a – Vitalwerte
+> **Status:** in Arbeit (Code + Level fertig, PIE-Abnahme durch Orhan offen) · **Größe:** S (1–2 Wochen) · **Hängt ab von:** M1 (Definition of Done erfüllt) · **Nächster Meilenstein:** M3a – Vitalwerte
 > **Quelle:** `docs/ROADMAP.md` (M2), Regeln aus `CLAUDE.md` (Abschnitt 0, 3, 4, 8, 9).
 > **Für:** Claude Code (Umsetzung) · Orhan (Abnahme über die PIE-Testschritte unten)
 
@@ -213,5 +213,14 @@ Schließe jeden Zwischenstand gegenüber Orhan (Deutsch) mit drei Teilen ab: (a)
 
 ## 9. Status
 
-- **Stand:** offen (angelegt 2026-12-09)
-- **Notizen:** _hier Fortschritt, Abweichungen und Entscheidungen eintragen (z. B. Kamera-Entscheidung, Sprint-Prediction-Grenze, Ergebnis der Code-Suchen)_
+- **Stand:** in Arbeit (2026-12-10): C++-Framework, Blueprints, Input-Assets und `L_Test_Framework` gebaut; Listen-Server + Client starten fehlerfrei (Rollen/Namen im Overlay bestätigt). Abnahme-Tests 1–14 durch Orhan offen; Cleanup (Schritt 9) erst danach.
+- **Entscheidungen / Abweichungen:**
+  - **Kamera:** Schulterkamera (Third Person), Entscheidung Orhan. Kopf dreht zur Blickrichtung (`neck_01`/`head`, max. Yaw 80°, Pitch 45°); Körper dreht nach, sobald der Blickwinkel `BodyTurnThresholdDegrees` (Default 90°) überschreitet (Drehen auf der Stelle) bzw. beim Laufen sofort (Strafe-Stil). Alles als `UPROPERTY` einstellbar.
+  - **Interface-Name:** `IAshfallInteractable` / `UAshfallInteractable` statt `IInteractable` (Projekt-Präfix, vermeidet Kollisionen).
+  - **Sprint:** einfache Variante (lokal anwenden + `Server_SetSprinting`). Saubere Client-Prediction kommt mit der Ausdauer in M3a (bekannte Grenze: bei hohem Ping leichtes Korrigieren möglich).
+  - **Steam:** `bUseSteamNetworking=false` in `[OnlineSubsystemSteam]`, sonst scheitert der Listen-Socket; wird beim Steam-Session-Schritt neu bewertet.
+  - **World Partition:** Host listet „Server Streaming Disabled“ und lädt die ganze Karte; für die große Karte später `wp.Runtime.EnableServerStreaming=1`.
+  - **`_Dev/ThirdPerson`** bleibt vorerst, weil `BP_IslandHero` (Alpha-Held) davon erbt; fällt mit dem Ersatz des Alpha-Helden weg.
+  - `L_Test_Framework` ist eine Kopie von `L_Test_M1` (inkl. A/B-Marker, 141 externe Actors) plus Rampen 10/25/40/55° (55° ist zu steil), Treppe (8 Stufen), Absatz, Kisten, dunkler Raum mit 2 warmen Lichtern (ohne Schatten, Max Draw Distance), Interaktions-Testschalter, 4 PlayerStarts. Der HLOD-Layer-Asset heißt noch `L_Test_M1_HLOD0_Instancing` (wird beim Löschen von `L_Test_M1` behalten).
+- **Code-Suchen (2026-12-10):** `GetPlayerCharacter(`/`GetPlayerController(`/`GetPlayerPawn(` = 0 Treffer; `NetMulticast` = 0 Treffer; Tick: GameMode, GameState, PlayerState, PlayerController, Character, Test-Actor haben `bCanEverTick=false`. Tickende Alt-Komponenten (Alpha-Code, nicht M2): `AshfallFootstepComponent`, `AshfallGaitComponent`, `AshfallShoulderViewComponent`.
+- **Log-Prüfung Host/Client:** keine Fehler aus Projekt-Code (nur bekannte Editor-Python-/GameFeature-Meldungen und HLOD-Plugin-Warnung der Alt-Karte).
