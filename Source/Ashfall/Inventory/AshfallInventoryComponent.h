@@ -1,0 +1,102 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Components/ActorComponent.h"
+#include "Inventory/AshfallItemInterfaces.h"
+#include "AshfallInventoryComponent.generated.h"
+
+class UAshfallItemDefinition;
+
+/** One item (or stack) somewhere: in a grid, in a weapon slot or on the floor. */
+USTRUCT(BlueprintType)
+struct FAshfallItemStack
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Item") TObjectPtr<UAshfallItemDefinition> Item = nullptr;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Item") int32 Count = 1;
+	/** Firearms: rounds in the magazine. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Item") int32 Loaded = 0;
+	UPROPERTY(BlueprintReadOnly, Category = "Item") FIntPoint Cell = FIntPoint(0, 0);
+	UPROPERTY(BlueprintReadOnly, Category = "Item") bool bRotated = false;
+	/** Unique inside its container, given by the container. */
+	UPROPERTY(BlueprintReadOnly, Category = "Item") int32 Id = 0;
+	/** Ground containers: the actor in the world this entry stands for. */
+	UPROPERTY(Transient) TWeakObjectPtr<AActor> World;
+
+	bool IsValid() const { return Item != nullptr && Count > 0; }
+	/** Width and height in cells as it lies right now. */
+	FIntPoint Footprint() const;
+};
+
+DECLARE_DYNAMIC_MULTICAST_DELEGATE(FAshfallOnInventoryChanged);
+
+/**
+ * A grid of items, "tetris" style. Used for the backpack, the content of a body and the floor around the player.
+ * Optionally has weapon slots, which it forwards to the IAshfallWeaponHolderInterface component of its owner.
+ * Not replicated: single player. For multiplayer replicate Items / Slots and turn the changes into server RPCs.
+ */
+UCLASS(ClassGroup = (Ashfall), meta = (BlueprintSpawnableComponent))
+class ASHFALL_API UAshfallInventoryComponent : public UActorComponent, public IAshfallAmmoSourceInterface
+{
+	GENERATED_BODY()
+
+public:
+	UAshfallInventoryComponent();
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Inventory") FIntPoint GridSize = FIntPoint(7, 8);
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Inventory") int32 WeaponSlots = 0;
+	/** Weapons reload from the ammunition in this grid. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Inventory") bool bSuppliesWeapons = false;
+	/** Put into the grid when the game starts. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Inventory|Start") TArray<FAshfallItemStack> StartItems;
+	/** Put into the weapon slots when the game starts (index = slot). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Inventory|Start") TArray<TObjectPtr<UAshfallItemDefinition>> StartWeapons;
+
+	UPROPERTY(BlueprintAssignable, Category = "Inventory") FAshfallOnInventoryChanged OnChanged;
+
+	const TArray<FAshfallItemStack>& GetItems() const { return Items; }
+	const FAshfallItemStack* Find(int32 Id) const;
+	const FAshfallItemStack* FindAt(const FIntPoint& Cell) const;
+	/** The weapon slot content with the rounds the weapon has right now; invalid stack if empty. */
+	FAshfallItemStack GetSlot(int32 Index) const;
+
+	/** Would an item of this footprint fit with its top left corner on Cell? IgnoreId: the item being moved. */
+	bool IsFree(const FIntPoint& Cell, const FIntPoint& Footprint, int32 IgnoreId = 0) const;
+	/** First free place, upright first, then rotated. */
+	bool FindSpace(const UAshfallItemDefinition* Item, FIntPoint& OutCell, bool& bOutRotated, bool bPreferRotated = false) const;
+
+	/** Tops up stacks, then takes free cells. Returns how many pieces did not fit (0 = all in). */
+	UFUNCTION(BlueprintCallable, Category = "Inventory") int32 Add(const FAshfallItemStack& Stack);
+	/** Exactly there. Returns false if the cells are taken. */
+	bool Place(const FAshfallItemStack& Stack, const FIntPoint& Cell, bool bRotated);
+	/** Move or rotate an item inside this grid; onto a stack of the same item it merges. */
+	bool Move(int32 Id, const FIntPoint& Cell, bool bRotated);
+	bool Remove(int32 Id, FAshfallItemStack& Out);
+	/** Lowers the count of a stack, removing it at zero. */
+	bool Consume(int32 Id, int32 Amount);
+	void SetWorld(int32 Id, AActor* World);
+	void Clear();
+
+	/** Fills an empty weapon slot. */
+	bool SetSlot(int32 Index, const FAshfallItemStack& Stack);
+	/** Empties a slot; the rounds in the magazine come with the item. */
+	bool TakeSlot(int32 Index, FAshfallItemStack& Out);
+
+	UFUNCTION(BlueprintPure, Category = "Inventory") float GetWeight() const;
+
+	virtual bool SuppliesWeapons_Implementation() const override { return bSuppliesWeapons; }
+	virtual int32 CountAmmo_Implementation(FName Caliber) const override;
+	virtual int32 TakeAmmo_Implementation(FName Caliber, int32 Amount) override;
+
+protected:
+	virtual void BeginPlay() override;
+
+private:
+	void Changed();
+	UActorComponent* Holder() const;
+
+	UPROPERTY(Transient) TArray<FAshfallItemStack> Items;
+	UPROPERTY(Transient) TArray<FAshfallItemStack> Slots;
+	int32 NextId = 1;
+};
