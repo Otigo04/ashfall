@@ -90,6 +90,7 @@ void AAshfallPlayerController::BeginPlay()
 	{
 		return;
 	}
+	ApplyMappingContext(TEXT("BeginPlay"));
 	if (HUDWidgetClass)
 	{
 		HUDWidget = CreateWidget<UUserWidget>(this, HUDWidgetClass);
@@ -116,24 +117,45 @@ void AAshfallPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	Super::EndPlay(EndPlayReason);
 }
 
+void AAshfallPlayerController::ApplyMappingContext(const TCHAR* Reason)
+{
+	if (!IsLocalController())
+	{
+		return;
+	}
+	UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer());
+	if (!Subsystem)
+	{
+		UE_LOG(LogAshfall, Warning, TEXT("%s: no EnhancedInput subsystem yet (%s)."), *GetName(), Reason);
+		return;
+	}
+	if (!DefaultMappingContext)
+	{
+		UE_LOG(LogAshfall, Warning, TEXT("%s has no DefaultMappingContext, there is no input."), *GetName());
+		return;
+	}
+	Subsystem->AddMappingContext(DefaultMappingContext, MappingContextPriority);
+	UE_LOG(LogAshfall, Log, TEXT("%s: mapping context %s active (%s)."), *GetName(), *DefaultMappingContext->GetName(), Reason);
+}
+
+void AAshfallPlayerController::AcknowledgePossession(APawn* P)
+{
+	Super::AcknowledgePossession(P);
+	ApplyMappingContext(TEXT("AcknowledgePossession"));
+}
+
 void AAshfallPlayerController::SetupInputComponent()
 {
 	Super::SetupInputComponent();
 	// Only called for controllers with a local player: the mapping context is local, never on the server copy.
 	UEnhancedInputComponent* Input = Cast<UEnhancedInputComponent>(InputComponent);
-	UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer());
-	if (!Input || !Subsystem)
+	if (!Input)
 	{
+		UE_LOG(LogAshfall, Error, TEXT("%s: InputComponent is %s, not an EnhancedInputComponent. Check Project Settings > Input > Default Classes."),
+			*GetName(), InputComponent ? *InputComponent->GetClass()->GetName() : TEXT("null"));
 		return;
 	}
-	if (DefaultMappingContext)
-	{
-		Subsystem->AddMappingContext(DefaultMappingContext, MappingContextPriority);
-	}
-	else
-	{
-		UE_LOG(LogAshfall, Warning, TEXT("%s has no DefaultMappingContext, there is no input."), *GetName());
-	}
+	ApplyMappingContext(TEXT("SetupInputComponent"));
 
 	if (MoveAction) { Input->BindAction(MoveAction, ETriggerEvent::Triggered, this, &AAshfallPlayerController::OnMove); }
 	if (LookAction) { Input->BindAction(LookAction, ETriggerEvent::Triggered, this, &AAshfallPlayerController::OnLook); }

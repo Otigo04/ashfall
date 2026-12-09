@@ -32,6 +32,10 @@ public:
 
 protected:
 	virtual void SetupInputComponent() override;
+	virtual void AcknowledgePossession(APawn* P) override;
+
+	/** Adds DefaultMappingContext to the local player's subsystem (local only, safe to call repeatedly). */
+	void ApplyMappingContext(const TCHAR* Reason);
 
 	// ---- Input assets (BP_AshfallPlayerController) ----
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ashfall|Input")
