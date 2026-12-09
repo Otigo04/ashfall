@@ -73,7 +73,8 @@ static FAutoConsoleCommandWithWorld GDebugPrintGameMode(
 
 AAshfallPlayerController::AAshfallPlayerController()
 {
-	PrimaryActorTick.bCanEverTick = false;
+	// The controller MUST tick: PlayerTick processes the input stack (disabling it kills all input).
+	PrimaryActorTick.bCanEverTick = true;
 	// Every player streams World Partition cells around themselves (up to 4 players in different regions).
 	bEnableStreamingSource = true;
 }
