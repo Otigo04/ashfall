@@ -251,10 +251,9 @@ M1 ist erst fertig, wenn **alle** Punkte erfüllt sind:
   - Streaming-Source: `APlayerController::bEnableStreamingSource = true` (Engine-Default, `PlayerController.cpp:226`), wird in M2 vom eigenen Controller explizit gesetzt.
   - Rauchtest PIE (2 Spieler, Listen Server): beide Pawns spawnen an den PlayerStarts, Client sieht beide (Role Autonomous/Simulated), keine Fehler aus Projekt-Code im Log.
   - Code-Check `Check-NoPlayerIndex0.ps1`: kein `GetPlayerX(0)`.
-- **Abweichungen:**
-  - Test-Pawn ist der dokumentierte C++-Fallback (`Source/Ashfall/_Dev/AshfallDevCharacter`, `AshfallDevGameMode`) statt Third-Person-Pack + `BP_GM_M1Test`. GameMode-Override ist direkt in den World Settings von `L_Test_M1` gesetzt. **In M2 entfernen** (`Source/Ashfall/_Dev/`, Override in der Karte).
+- **Abweichungen (Stand nach Korrektur):**
+  - Test-Pawn ist der im Plan erlaubte C++-Fallback `Source/Ashfall/_Dev/AshfallDevCharacter` statt Third-Person-Pack. Grund: Das Pack bringt hunderte MB Mannequin-Assets, die in M2 wieder gelöscht werden und das LFS-Kontingent (Free: 1 GB) unnötig belasten. Der GameMode ist wie geplant `Content/Ashfall/_Dev/BP_GM_M1Test` (Parent `GameModeBase`, Default Pawn = `AshfallDevCharacter`) und als Override in den World Settings von `L_Test_M1` gesetzt. **In M2 entfernen:** `Source/Ashfall/_Dev/`, `Content/Ashfall/_Dev/BP_GM_M1Test`, Override in der Karte.
   - Steam-Sessions bewusst nicht in M1 (Entscheidung 2026-12-09).
-  - Beim Build mit gleichzeitig offenem ForgottenIsland-Editor: `-NoHotReloadFromIDE` (siehe `docs/SETUP.md`).
 - **Noch offen (Abnahme durch Orhan, Abschnitt 5):** Testschritte 1-9, insbesondere Schritt 4 (WP-Zellen bei A/B), 5 (Disconnect/Rejoin), 6 (Referenzwerte `stat fps`/`stat net`), 8 (Standalone-Test mit `Tools/Scripts/Run-ListenServer.ps1`), 9 (frischer Clone, braucht Push nach GitHub).
 - **Entscheidung Art-Stil (2026-12-09):** Der gesamte Look orientiert sich an der Warehouse-Szene aus ForgottenIsland: Low Poly, aber detailliert (deckt sich mit `CLAUDE.md` Abschnitt 6).
 - **Freigabe Asset-Übernahme (2026-12-09):** Aus ForgottenIsland dürfen Assets übernommen werden: Warehouse-Szene samt zugehörigen Funktionen, Kamera-Steuerung per Mausrad, Zeitsteuerung per Taste "T". Nicht Teil von M1 (keine Gameplay-Systeme); Übernahme als eigener Schritt, Code replikationsfähig neu aufsetzen (kein `GetPlayerCharacter(0)`), Import-Checkliste `CLAUDE.md` Abschnitt 6 beachten.
