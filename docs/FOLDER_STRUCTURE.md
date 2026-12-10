@@ -82,7 +82,7 @@ UI/            HUD/ Menus/ Inventory/ Common/ Fonts/ Icons/ Materials/
 VFX/           Combat/ Weather/ Environment/ PostProcess/
 Audio/         Music/ SFX/ Ambience/ MetaSounds/ Attenuation/ Classes/   (Provenance in docs/audio/PROVENANCE.md)
 Lighting/      Presets/ (DA_Lighting_*), Weather/ (DA_Weather_*)
-Maps/          L_Test_Framework, Dev/ (L_Dev_*, L_Test_*), Main/ (später L_Ashfall_Main), Menu/ (später), Interiors/ (später)
+Maps/          L_Test_Framework, Dev/ (L_Test_Warehouse = Lagerhaus ohne Gegner, L_Warehouse_TestScene = Alpha-Original) (L_Dev_*, L_Test_*), Main/ (später L_Ashfall_Main), Menu/ (später), Interiors/ (später)
 Data/          Tables/ (DT_*), Curves/ (CV_*), Tags/
 _Dev/          Debug/, ThirdPerson/ (Basis von BP_IslandHero, fällt mit dem Alpha-Helden weg)
 ```
