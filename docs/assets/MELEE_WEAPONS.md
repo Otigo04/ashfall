@@ -1,6 +1,6 @@
 # Melee weapon set (Blender export)
 
-Source: `ExternalAssets/Blender/Weapons/Melee_Set.blend`. FBX files in `ExternalAssets/Export/Weapons/Melee/`.
+Sources: one `.blend` per weapon in `ExternalAssets/Blender/Weapons/Melee/<Name>.blend` (static mesh, collision, skinned mesh, rig and both attack clips of that weapon). FBX files in `ExternalAssets/Export/Weapons/Melee/`.
 Rebuild (run in Blender, in this order): `Tools/Blender/build_melee.py`, `anim_melee.py`, `export_melee.py`.
 Status: **not yet imported or tested in UE**.
 

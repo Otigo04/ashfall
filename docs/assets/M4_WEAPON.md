@@ -1,6 +1,6 @@
 # M4 weapon set (Blender export)
 
-Source: `ExternalAssets/Blender/Weapons/SK_M4.blend`. FBX files in `ExternalAssets/Export/Weapons/`. Rebuild: `Tools/Blender/build_m4.py`, then `anim_m4.py`, then `export_m4.py` (run in Blender). Status: **not yet imported or tested in UE**.
+Sources: one `.blend` per model in `ExternalAssets/Blender/Weapons/M4/` (`SK_M4`, `SK_M4_ExtMag` with rig and animations, `SM_M4_Magazine`, `SM_M4_ExtendedMagazine`, `SM_M4_Suppressor`, `SM_M4_RedDot`). FBX files in `ExternalAssets/Export/Weapons/`. Rebuild: `Tools/Blender/build_m4.py`, then `anim_m4.py`, then `export_m4.py` (run in Blender). Status: **not yet imported or tested in UE**.
 
 ## Files
 | File | Type | Origin / notes |
@@ -32,3 +32,16 @@ Slots mirror the shared weapon instances: `M_W_Steel`, `M_W_SteelEdge`, `M_W_Pol
 
 ## To verify in UE
 FBX axes and scale (export: Z up, -Y forward, FBX units scale, 1 m = 100 UU), bone orientation of the sockets, and that zero-scale magazine keys hide the skinned magazine.
+
+## Ammo and loot items (5.56 x 45)
+Sources: one `.blend` per model in `ExternalAssets/Blender/Items/Ammo/` (`SM_Item_Ammo556`, `SM_Item_MagM4`, `SM_Item_MagM4Ext`) and `ExternalAssets/Blender/Weapons/Shared/SM_Casing_556.blend`. Rebuild: `Tools/Blender/build_ammo.py`, then `export_ammo.py` (run in Blender).
+| Asset | Path | Size (cm) | Tris | Notes |
+|---|---|---|---|---|
+| `SM_Item_Ammo556` | `Export/Items/Ammo/` | 15.4 x 8.0 x 4.35 | 240 | cardboard box with lid, stripe, label and brass window; origin = bottom centre; `UCX_` box |
+| `SM_Item_MagM4` | `Export/Items/Ammo/` | 13.6 x 10.8 x 2.6 | 884 | loaded standard magazine lying on its side, two rounds visible at the feed end; origin = bottom centre; `UCX_` box |
+| `SM_Item_MagM4Ext` | `Export/Items/Ammo/` | 20.1 x 13.3 x 2.6 | 1140 | same for the extended magazine |
+| `SM_Casing_556` | `Export/Weapons/Shared/` | 4.5 x 0.9 x 0.9 | 152 | spent case for the ejection FX (next to `SM_Casing_9mm`); origin = centre, long axis +X; no collision |
+
+Slots: the box uses the same slots as `SM_Item_Ammo9mm` (`M_Item_Card`, `M_Item_Label`, `M_Item_Stripe`, `M_Item_Brass`). Magazines and casing use the weapon slots (`M_W_Steel`, `M_W_SteelEdge`, `M_W_Polymer`, `M_W_Brass`, `M_W_Copper`, `M_W_Bore`).
+Not made in Blender: `DA_Item_*` data assets (stack size and weight: compare with `DA_Item_Ammo9mm`), `T_Icon_Item_*` icons, and the `CasingMesh` hookup in `DA_Weapon_M4`. For the held or dropped magazine in reloads use `SM_M4_Magazine` / `SM_M4_ExtendedMagazine` (origin = attach point), not the lying loot items.
+
