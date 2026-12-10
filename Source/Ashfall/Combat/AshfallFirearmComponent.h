@@ -8,6 +8,7 @@
 class AAshfallWeaponFX;
 class ACharacter;
 class UAshfallInventoryComponent;
+class UAnimInstance;
 class UAshfallWeaponDefinition;
 class UPointLightComponent;
 class USkeletalMeshComponent;
@@ -34,6 +35,7 @@ public:
 	UAshfallFirearmComponent();
 
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* TickFunction) override;
 
 	// ---- Input of the local player (called by the controller)
 	/** Draws the weapon in this slot; the slot that is already drawn is holstered. */
@@ -124,4 +126,18 @@ private:
 	bool bLastHitKilled = false;
 	FTimerHandle FlashTimer;
 	bool bShownReloading = false;
+
+	// ---- Drawing the pose (every machine, only while a weapon is drawn: the tick sleeps otherwise)
+	void SetPoseAnimation(bool bArmed);
+	void FeedAnimation(float DeltaTime);
+	UPROPERTY(Transient) TSubclassOf<UAnimInstance> UnarmedAnimClass;
+	bool bPoseAnimation = false;
+	float RaisedAlpha = 0.f;     // weapon brought up into the sights, 0..1
+	float RaiseHold = 0.f;       // seconds the weapon stays up after a shot
+	float EquipClock = 100.f;    // seconds since the weapon was drawn
+	float ReloadClock = -1.f;    // seconds since the reload started, negative when not reloading
+	float Kick = 0.f;            // visual recoil: a stiff damped spring
+	float KickVelocity = 0.f;
+	float KickSide = 0.f;
+	float ShotAge = 100.f;
 };

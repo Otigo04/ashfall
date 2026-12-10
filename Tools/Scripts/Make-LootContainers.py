@@ -77,5 +77,27 @@ for i, (dx, dy, yaw) in enumerate(offsets):
     box.set_actor_label("%s%d" % (LABEL_PREFIX, i + 1))
     box.set_editor_property("loot_table", table)
     box.set_editor_property("container_name", "Crate")
+
+# ---- weapon crate: always the same content, so tests never need console cheats. Weapons come loaded.
+WEAPON_CRATE = [("DA_Item_Pistol", 2, True), ("DA_Item_SMG", 2, True), ("DA_Item_Ammo9mm", 150, False)]
+crate = sub.spawn_actor_from_class(unreal.AshfallLootContainer, unreal.Vector(base.x - 220, base.y, floor_z), unreal.Rotator(0, 0, 0))
+crate.set_actor_label(LABEL_PREFIX + "Weapons")
+crate.set_editor_property("container_name", "Weapon Crate")
+contents = crate.get_component_by_class(unreal.AshfallContainerComponent)
+contents.set_editor_property("grid_size", unreal.IntPoint(10, 6))
+stacks = []
+for name, count, is_gun in WEAPON_CRATE:
+    item = find_asset(name)
+    if not item:
+        continue
+    for _ in range(count if is_gun else 1):
+        stack = unreal.AshfallItemStack()
+        stack.set_editor_property("item", item)
+        stack.set_editor_property("count", 1 if is_gun else count)
+        if is_gun:
+            weapon = item.get_editor_property("weapon")
+            stack.set_editor_property("loaded", weapon.get_editor_property("magazine_size") if weapon else 0)
+        stacks.append(stack)
+contents.set_editor_property("start_items", stacks)
 unreal.EditorLoadingAndSavingUtils.save_dirty_packages(True, True)
-unreal.log("LootContainers placed: %d near %s" % (len(offsets), base))
+unreal.log("LootContainers placed: %d near %s, weapon crate with %d stacks" % (len(offsets), base, len(stacks)))

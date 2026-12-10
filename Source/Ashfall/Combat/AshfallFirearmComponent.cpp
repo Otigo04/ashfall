@@ -3,6 +3,7 @@
 #include "Audio/AshfallAudioSubsystem.h"
 #include "Combat/AshfallCombatSettings.h"
 #include "Combat/AshfallHealthComponent.h"
+#include "Combat/AshfallWeaponAnimInstance.h"
 #include "Combat/AshfallWeaponDefinition.h"
 #include "Combat/AshfallWeaponFX.h"
 #include "Core/AshfallLog.h"
@@ -32,11 +33,21 @@ namespace
 	constexpr float HitMarkerSeconds = 0.18f;
 	constexpr float KillMarkerSeconds = 0.5f;
 	constexpr float DryFirePause = 0.25f;
+	constexpr float StanceHoldAfterShot = 0.6f;   // seconds the weapon stays up after a hip shot
+	constexpr float KickImpulsePerDegree = 34.f;  // spring impulse per degree of arm kick
+	constexpr float KickStiffness = 420.f;
+	constexpr float KickDamping = 27.f;
+	constexpr float MaxSpringStep = 1.f / 60.f;
+	constexpr float ReloadBlendOut = 0.3f;        // the last part of a reload already blends back into the aim
+	constexpr float RaiseSpeed = 7.f;
+	constexpr float LowerSpeed = 5.f;
+	constexpr float MinMoveSpeedForDirection = 5.f;
 }
 
 UAshfallFirearmComponent::UAshfallFirearmComponent()
 {
-	PrimaryComponentTick.bCanEverTick = false;
+	PrimaryComponentTick.bCanEverTick = true;
+	PrimaryComponentTick.bStartWithTickEnabled = false;   // only while a weapon is drawn
 	SetIsReplicatedByDefault(true);
 }
 
@@ -532,6 +543,10 @@ void UAshfallFirearmComponent::PlayShotCosmetics()
 	{
 		WeaponMesh->PlayAnimation(Anim, false);
 	}
+	KickVelocity += Wielded->ArmKick * KickImpulsePerDegree;
+	KickSide = FMath::FRandRange(-1.f, 1.f);
+	RaiseHold = StanceHoldAfterShot;
+	ShotAge = 0.f;
 	if (Wielded->FireSounds.Num())
 	{
 		UAshfallAudioSubsystem::Play(this, Wielded->FireSounds[FMath::RandHelper(Wielded->FireSounds.Num())], MuzzleLocation(),
@@ -590,8 +605,12 @@ void UAshfallFirearmComponent::ApplyWieldVisuals()
 	if (!Wielded || !Wielded->Mesh)
 	{
 		WeaponMesh->SetHiddenInGame(true);
+		SetPoseAnimation(false);
 		return;
 	}
+	EquipClock = 0.f;
+	RaisedAlpha = 0.f;
+	SetPoseAnimation(true);
 	WeaponMesh->SetSkeletalMesh(Wielded->Mesh);
 	const FQuat Rotation = FRotationMatrix::MakeFromXZ(Wielded->AttachForward, Wielded->AttachUp).ToQuat();
 	WeaponMesh->SetRelativeLocationAndRotation(Wielded->AttachLocation, Rotation);
@@ -609,6 +628,14 @@ void UAshfallFirearmComponent::ApplyReloadVisuals()
 {
 	const bool bWas = bShownReloading;
 	bShownReloading = bReloading;
+	if (bReloading && !bWas)
+	{
+		ReloadClock = 0.f;
+	}
+	else if (!bReloading)
+	{
+		ReloadClock = -1.f;
+	}
 	if (!Wielded || !WeaponMesh || bWas == bReloading)
 	{
 		return;
@@ -626,4 +653,82 @@ void UAshfallFirearmComponent::ApplyReloadVisuals()
 	{
 		UAshfallAudioSubsystem::Play(this, Wielded->MagInSound, MuzzleLocation(), EAshfallSoundCategory::WeaponHandling);
 	}
+}
+
+// ---------------------------------------------------------------------------------------------- pose
+
+void UAshfallFirearmComponent::SetPoseAnimation(bool bArmed)
+{
+	USkeletalMeshComponent* Body = Character ? Character->GetMesh() : nullptr;
+	if (!Body)
+	{
+		return;
+	}
+	if (bArmed && !bPoseAnimation)
+	{
+		UnarmedAnimClass = Body->GetAnimClass();
+		Body->SetAnimInstanceClass(UAshfallWeaponAnimInstance::StaticClass());
+	}
+	else if (!bArmed && bPoseAnimation && UnarmedAnimClass)
+	{
+		Body->SetAnimInstanceClass(UnarmedAnimClass);
+	}
+	bPoseAnimation = bArmed;
+	SetComponentTickEnabled(bArmed);
+}
+
+void UAshfallFirearmComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* TickFunction)
+{
+	Super::TickComponent(DeltaTime, TickType, TickFunction);
+	if (!Wielded || !Character)
+	{
+		SetComponentTickEnabled(false);
+		return;
+	}
+	// visual recoil: a stiff damped spring
+	const float Step = FMath::Min(DeltaTime, MaxSpringStep);
+	KickVelocity += (-Kick * KickStiffness - KickVelocity * KickDamping) * Step;
+	Kick += KickVelocity * Step;
+	EquipClock += DeltaTime;
+	ShotAge += DeltaTime;
+	RaiseHold = FMath::Max(0.f, RaiseHold - DeltaTime);
+	if (ReloadClock >= 0.f)
+	{
+		ReloadClock += DeltaTime;
+	}
+	const bool bReloadBlocks = bReloading && ReloadClock < Wielded->ReloadDuration - ReloadBlendOut;
+	const bool bRaise = (bAiming || bFireHeld || RaiseHold > 0.f) && !bReloadBlocks;
+	RaisedAlpha = FMath::FInterpConstantTo(RaisedAlpha, bRaise ? 1.f : 0.f, DeltaTime, bRaise ? RaiseSpeed : LowerSpeed);
+	FeedAnimation(DeltaTime);
+}
+
+void UAshfallFirearmComponent::FeedAnimation(float DeltaTime)
+{
+	UAshfallWeaponAnimInstance* Instance = Cast<UAshfallWeaponAnimInstance>(Character->GetMesh()->GetAnimInstance());
+	if (!Instance)
+	{
+		return;
+	}
+	FAshfallWeaponAnimState& State = Instance->State;
+	State.Weapon = Wielded;
+	State.RaisedAlpha = RaisedAlpha;
+	State.AimPitch = FRotator::NormalizeAxis(Character->GetBaseAimRotation().Pitch);   // replicated view pitch on other machines
+	State.ReloadTime = ReloadClock;
+	State.EquipTime = EquipClock;
+	State.Kick = FMath::Max(0.f, Kick);
+	State.KickSide = KickSide;
+	if (Wielded->MagazineMesh)
+	{
+		State.MagazineCenter = Wielded->MagazineMesh->GetBounds().Origin;
+		State.MagazineHalfHeight = Wielded->MagazineMesh->GetBounds().BoxExtent.Z;
+	}
+	const FVector Velocity = Character->GetVelocity();
+	State.Speed = Velocity.Size2D();
+	if (State.Speed > MinMoveSpeedForDirection)
+	{
+		const FVector Local = Character->GetActorTransform().InverseTransformVectorNoScale(Velocity);
+		State.Direction = FMath::RadiansToDegrees(FMath::Atan2(Local.Y, Local.X));
+	}
+	State.bCrouched = Character->bIsCrouched;
+	State.bFalling = Character->GetCharacterMovement() && Character->GetCharacterMovement()->IsFalling();
 }
