@@ -44,7 +44,7 @@ Eine Survival-Schleife im Koop: Der Spieler hat Vitalwerte, trägt Items in eine
 - Das Öffnen von Deckeln (Animation aus den `.blend`-Daten) ist noch nicht gebaut, die Daten liegen im Item.
 - Die Zahlen (Gewicht, Effekte, Werte) sind Startwerte zum Balancing.
 
-## 4. M3a – Vitals (gebaut, PIE-Test durch Orhan offen)
+## 4. M3a – Vitals (erledigt 2026-12-10)
 
 **Umsetzung (2026-12-10):**
 - `UAshfallSurvivalStatsComponent` (`Source/Ashfall/Survival/`) am Character: Hunger, Durst, Ausdauer. Gesundheit bleibt in `UAshfallHealthComponent` (jetzt ebenfalls am Character). Namensabweichung zu `USurvivalStatsComponent` in CLAUDE.md ist gewollt (Projekt-Präfix).
@@ -79,7 +79,7 @@ Server-autoritatives Rasterinventar (Alpha-Code als Vorlage, nicht replizierbar)
 ## 8. Definition of Done (gesamt M3)
 
 - [x] M3.0: Datenmodell, 17 Items importiert, Schaufenster-Level
-- [x] M3a: Vitals repliziert, Moodles, Item-Effekte wirken serverseitig (gebaut, von Claude per Screenshot geprüft; offizieller 2-Spieler-Test durch Orhan offen)
+- [x] M3a: Vitals repliziert, Moodles, Item-Effekte wirken serverseitig (2-Spieler-PIE-Test durch Orhan bestanden, 2026-12-10)
 - [ ] M3b: Inventar repliziert, Tragelast, UI
 - [ ] M3c: Loot-Container mit Server-Lock, Pickups repliziert
 - [ ] 2-Spieler- und 3–4-Spieler-PIE-Test, Testprotokoll aktualisiert

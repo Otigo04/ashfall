@@ -82,3 +82,25 @@ Hinweis: WP-Server-Streaming ist auf `L_Test_M1` aus (Host lädt die ganze Karte
 Funde beim Test: (1) `IMC_Default` war leer, weil per Python in das veraltete Feld `mappings` geschrieben wurde, Laufzeit liest `DefaultKeyMappings`. (2) `AshfallPlayerController` hatte `bCanEverTick=false`, dadurch keine Eingabe. Beides behoben (`d22496f`, `1e0d55a`). Hinweis: `Run-ListenServer.ps1` startet bereits Host **und** Client; `Run-Client.ps1` nur für einen zusätzlichen.
 
 Abschluss 2026-12-10: Tests 9-12 und 14 hat Claude im Auftrag von Orhan per simulierter Tastatureingabe und Screenshots ausgeführt (Commit `b798284`, 2-4 Standalone-Instanzen). Zwischen den Läufen entfernt: `L_Test_M1`, `BP_GM_M1Test`, `AshfallDevCharacter` (`0c03cdd`).
+
+## M3a Vitals, 2026-12-10
+
+| Feld | Wert |
+|---|---|
+| Build / Commit | `fc441d9` |
+| Net Mode | Play As Listen Server, 2 Spieler (Editor-PIE) |
+| Map | `L_Test_Warehouse` |
+
+| # | Testschritt | Ergebnis | Notizen |
+|---|---|---|---|
+| 1 | Start, kein Moodle | ✓ | |
+| 2 | `DebugSetVital 0 Hunger 70` | ✓ | Moodle nur beim Host |
+| 3 | `DebugSetVital 1 Thirst 90` | ✓ | Moodle nur beim Client |
+| 4 | `DebugUseItem 0 CannedBeans` | ✓ | Hunger-Moodle schwächer |
+| 5 | `DebugUseItem 1 WaterBottle` | ✓ | Durst-Moodle schwächer |
+| 6 | Client sprintet bis Erschöpfung | ✓ | Moodle nur beim Client, Charakter langsamer |
+| 7 | Erholung | ✓ | Moodle verschwindet, Sprint wieder möglich |
+| 8 | Durst 100, Gesundheit sinkt | ✓ | |
+| 9 | Log ohne `Accessed None` | ✓ | Claude-Lauf: Host- und Client-Log ohne Fehler |
+
+Hinweis: Orhan startete zuerst als Standalone (`NetMode=0`, getrennte Spiele). Mit Net Mode "Als Listen-Server spielen" funktionierte alles.
