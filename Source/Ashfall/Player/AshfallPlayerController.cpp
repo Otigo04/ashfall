@@ -293,6 +293,28 @@ void AAshfallPlayerController::AshfallInvMove(int32 ItemId, int32 CellX, int32 C
 	}
 }
 
+void AAshfallPlayerController::AshfallInvEquip(int32 ItemId, int32 Slot)
+{
+	if (const AAshfallCharacter* Body = GetAshfallCharacter())
+	{
+		if (UAshfallInventoryComponent* Inventory = Body->FindComponentByClass<UAshfallInventoryComponent>())
+		{
+			Inventory->Server_EquipItem(ItemId, static_cast<EAshfallEquipSlot>(FMath::Clamp(Slot, 0, static_cast<int32>(EAshfallEquipSlot::Count) - 1)));
+		}
+	}
+}
+
+void AAshfallPlayerController::AshfallInvUnequip(int32 Slot)
+{
+	if (const AAshfallCharacter* Body = GetAshfallCharacter())
+	{
+		if (UAshfallInventoryComponent* Inventory = Body->FindComponentByClass<UAshfallInventoryComponent>())
+		{
+			Inventory->Server_UnequipItem(static_cast<EAshfallEquipSlot>(FMath::Clamp(Slot, 0, static_cast<int32>(EAshfallEquipSlot::Count) - 1)));
+		}
+	}
+}
+
 void AAshfallPlayerController::DrawDebugOverlay()
 {
 	UWorld* World = GetWorld();
@@ -332,6 +354,12 @@ void AAshfallPlayerController::DrawDebugOverlay()
 		if (const UAshfallInventoryComponent* Bag = Other->IsLocallyControlled() ? Other->FindComponentByClass<UAshfallInventoryComponent>() : nullptr)
 		{
 			VitalsText += FString::Printf(TEXT("\nbag: %d stacks, %.1f kg"), Bag->GetItems().Num(), Bag->GetWeight());
+			for (int32 SlotIndex = 0; SlotIndex < static_cast<int32>(EAshfallEquipSlot::Count); ++SlotIndex)
+			{
+				const FAshfallItemStack& Held = Bag->GetEquipped(static_cast<EAshfallEquipSlot>(SlotIndex));
+				VitalsText += FString::Printf(TEXT("\n  [%s] %s"), *StaticEnum<EAshfallEquipSlot>()->GetNameStringByIndex(SlotIndex),
+					Held.Item ? *Held.Item->GetName() : TEXT("-"));
+			}
 			for (const FAshfallItemStack& Stack : Bag->GetItems())
 			{
 				VitalsText += FString::Printf(TEXT("\n  #%d %s x%d @%d,%d%s"), Stack.Id, Stack.Item ? *Stack.Item->GetName() : TEXT("?"),

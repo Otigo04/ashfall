@@ -75,7 +75,7 @@ Das Alpha-Inventar (`UAshfallInventoryComponent`, Interaktion, Widget) wird zu e
 
 **Schritte:**
 - [x] B1: Replikation (`FFastArraySerializer`, nur an den Besitzer), `Server_MoveItem`, `Server_UseItem`, Inventar am Character, Debug `Ashfall.DebugGiveItem`, Konsole `AshfallInvMove` / `AshfallInvUse`, Overlay zeigt den Beutel. Von Claude mit Host und Client geprüft.
-- [ ] B2: Ausrüstungsslots, Taschenlampe als Item
+- [x] B2: Ausrüstungsslots (`EAshfallEquipSlot`: Rücken, Pistole, Primär, Sekundär; `AllowedSlots` im `DA_Item_*`), `Equip` / `Unequip` mit Server-RPCs, Konsole `AshfallInvEquip <Id> <Slot 0-3>` / `AshfallInvUnequip <Slot>`. Taschenlampe ist ein Item (Tag `Item.Tool.Flashlight`, Slot Sekundär): `F` schaltet nur mit der Lampe in der Hand, Ablegen schaltet sie aus. Daten per `Tools/Scripts/Set-ItemEquipSlots.py`. Von Claude mit Host und Client geprüft. Noch offen: Haltbarkeit/Batterie der Lampe, Lampe an der linken Hand statt an der Kapsel.
 - [ ] B3: neues Widget-Layout, Kontextmenü
 - [ ] B4: Tragelast (Moodle "Überladen"), Fallenlassen (braucht einfache Kollision der Item-Meshes)
 

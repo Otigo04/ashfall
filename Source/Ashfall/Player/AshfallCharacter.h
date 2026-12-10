@@ -186,6 +186,9 @@ private:
 	void ApplyFlashlightState();
 	void ApplyFlashlightTuning();
 	void ApplySpeed(bool bSprint);
+	/** The light only works with a flashlight item in a hand slot. */
+	bool HasFlashlightEquipped() const;
+	UFUNCTION() void HandleInventoryChanged();
 	UFUNCTION() void HandleExhaustedChanged();
 
 	void StartLocalTimers();

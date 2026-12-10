@@ -35,6 +35,7 @@ void UAshfallInventoryComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProp
 	// Only the owning player sees what it carries.
 	DOREPLIFETIME_CONDITION(UAshfallInventoryComponent, ItemList, COND_OwnerOnly);
 	DOREPLIFETIME_CONDITION(UAshfallInventoryComponent, Slots, COND_OwnerOnly);
+	DOREPLIFETIME_CONDITION(UAshfallInventoryComponent, Equipment, COND_OwnerOnly);
 }
 
 void UAshfallInventoryComponent::BeginPlay()
@@ -45,6 +46,7 @@ void UAshfallInventoryComponent::BeginPlay()
 		return;   // the content arrives by replication
 	}
 	Slots.SetNum(WeaponSlots);
+	Equipment.SetNum(static_cast<int32>(EAshfallEquipSlot::Count));
 	for (const FAshfallItemStack& Stack : StartItems)
 	{
 		Add(Stack);
@@ -96,6 +98,11 @@ void UAshfallInventoryComponent::OnRep_Items()
 }
 
 void UAshfallInventoryComponent::OnRep_Slots()
+{
+	Changed();
+}
+
+void UAshfallInventoryComponent::OnRep_Equipment()
 {
 	Changed();
 }
@@ -383,6 +390,10 @@ float UAshfallInventoryComponent::GetWeight() const
 	{
 		Total += Stack.IsValid() ? Stack.Item->Weight : 0.f;
 	}
+	for (const FAshfallItemStack& Stack : Equipment)
+	{
+		Total += Stack.IsValid() ? Stack.Item->Weight : 0.f;
+	}
 	return Total;
 }
 
@@ -404,6 +415,91 @@ bool UAshfallInventoryComponent::UseItem(int32 Id)
 		return false;
 	}
 	return Consume(Id, 1);
+}
+
+const FAshfallItemStack& UAshfallInventoryComponent::GetEquipped(EAshfallEquipSlot Slot) const
+{
+	static const FAshfallItemStack None;
+	const int32 Index = static_cast<int32>(Slot);
+	return Equipment.IsValidIndex(Index) && Equipment[Index].IsValid() ? Equipment[Index] : None;
+}
+
+bool UAshfallInventoryComponent::HasEquippedTag(const FGameplayTag& Tag) const
+{
+	for (const FAshfallItemStack& Stack : Equipment)
+	{
+		if (Stack.IsValid() && Stack.Item->ItemTags.HasTag(Tag))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+bool UAshfallInventoryComponent::Equip(int32 Id, EAshfallEquipSlot Slot)
+{
+	const int32 SlotIndex = static_cast<int32>(Slot);
+	if (!CanChange() || !Equipment.IsValidIndex(SlotIndex))
+	{
+		return false;
+	}
+	const FAshfallItemStack* Source = Find(Id);
+	if (!Source || !IsValid(Source->Item) || !Source->Item->CanEquipIn(Slot) || !UAshfallHealthComponent::IsAliveActor(GetOwner()))
+	{
+		return false;
+	}
+	FAshfallItemStack Piece = *Source;
+	Piece.Count = 1;
+	Piece.Id = 0;
+	Piece.World = nullptr;
+	Piece.bRotated = false;
+	const FAshfallItemStack Old = Equipment[SlotIndex];
+
+	if (!Consume(Id, 1))   // Source is not used after this
+	{
+		return false;
+	}
+	if (Old.IsValid())
+	{
+		FAshfallItemStack Back = Old;
+		Back.Id = 0;
+		if (Add(Back) > 0)
+		{
+			Add(Piece);   // no room for the old piece: put the new one back where it was
+			return false;
+		}
+	}
+	Equipment[SlotIndex] = Piece;
+	Changed();
+	return true;
+}
+
+bool UAshfallInventoryComponent::Unequip(EAshfallEquipSlot Slot)
+{
+	const int32 SlotIndex = static_cast<int32>(Slot);
+	if (!CanChange() || !Equipment.IsValidIndex(SlotIndex) || !Equipment[SlotIndex].IsValid())
+	{
+		return false;
+	}
+	FAshfallItemStack Piece = Equipment[SlotIndex];
+	Piece.Id = 0;
+	if (Add(Piece) > 0)
+	{
+		return false;   // grid is full
+	}
+	Equipment[SlotIndex] = FAshfallItemStack();
+	Changed();
+	return true;
+}
+
+void UAshfallInventoryComponent::Server_EquipItem_Implementation(int32 Id, EAshfallEquipSlot Slot)
+{
+	Equip(Id, Slot);
+}
+
+void UAshfallInventoryComponent::Server_UnequipItem_Implementation(EAshfallEquipSlot Slot)
+{
+	Unequip(Slot);
 }
 
 void UAshfallInventoryComponent::Server_MoveItem_Implementation(int32 Id, FIntPoint Cell, bool bRotated)

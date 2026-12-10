@@ -83,6 +83,9 @@ public:
 	/** Test helpers for the console (also on a client): use or move an item of your own inventory. */
 	UFUNCTION(Exec) void AshfallInvUse(int32 ItemId);
 	UFUNCTION(Exec) void AshfallInvMove(int32 ItemId, int32 CellX, int32 CellY, int32 Rotated);
+	/** Slot: 0 Back, 1 Pistol, 2 Primary, 3 Secondary. */
+	UFUNCTION(Exec) void AshfallInvEquip(int32 ItemId, int32 Slot);
+	UFUNCTION(Exec) void AshfallInvUnequip(int32 Slot);
 
 private:
 	void OnMove(const FInputActionValue& Value);

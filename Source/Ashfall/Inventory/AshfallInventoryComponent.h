@@ -2,7 +2,9 @@
 
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
+#include "GameplayTagContainer.h"
 #include "Net/Serialization/FastArraySerializer.h"
+#include "Inventory/AshfallItemDefinition.h"
 #include "Inventory/AshfallItemInterfaces.h"
 #include "AshfallInventoryComponent.generated.h"
 
@@ -116,12 +118,22 @@ public:
 	/** Empties a slot; the rounds in the magazine come with the item. */
 	bool TakeSlot(int32 Index, FAshfallItemStack& Out);
 
+	// ---- Equipment (hands and body). One piece per slot, replicated to the owner.
+	const FAshfallItemStack& GetEquipped(EAshfallEquipSlot Slot) const;
+	bool HasEquippedTag(const FGameplayTag& Tag) const;
+	/** Server: moves one piece from the grid into the slot; a piece already there goes back into the grid. */
+	bool Equip(int32 Id, EAshfallEquipSlot Slot);
+	/** Server: moves the slot content into the grid (first free place). False if the grid is full. */
+	bool Unequip(EAshfallEquipSlot Slot);
+
 	/** Server: eats / drinks / applies one piece of an item of this grid to the owner and uses it up. */
 	bool UseItem(int32 Id);
 
 	// ---- Requests from the owning player; the server validates everything again.
 	UFUNCTION(Server, Reliable) void Server_MoveItem(int32 Id, FIntPoint Cell, bool bRotated);
 	UFUNCTION(Server, Reliable) void Server_UseItem(int32 Id);
+	UFUNCTION(Server, Reliable) void Server_EquipItem(int32 Id, EAshfallEquipSlot Slot);
+	UFUNCTION(Server, Reliable) void Server_UnequipItem(EAshfallEquipSlot Slot);
 
 	UFUNCTION(BlueprintPure, Category = "Inventory") float GetWeight() const;
 
@@ -140,8 +152,11 @@ private:
 
 	UFUNCTION() void OnRep_Items();
 	UFUNCTION() void OnRep_Slots();
+	UFUNCTION() void OnRep_Equipment();
 
 	UPROPERTY(ReplicatedUsing = OnRep_Items) FAshfallItemList ItemList;
 	UPROPERTY(ReplicatedUsing = OnRep_Slots) TArray<FAshfallItemStack> Slots;
+	/** Indexed by EAshfallEquipSlot. */
+	UPROPERTY(ReplicatedUsing = OnRep_Equipment) TArray<FAshfallItemStack> Equipment;
 	int32 NextId = 1;
 };

@@ -25,6 +25,20 @@ enum class EAshfallItemStat : uint8
 	Stamina,
 };
 
+/** Where an item can be carried in the hands or on the body. Values index the equipment array. */
+UENUM(BlueprintType)
+enum class EAshfallEquipSlot : uint8
+{
+	/** Long gun or general back carry. */
+	Back,
+	Pistol,
+	/** Main hand: melee weapon, tool. */
+	Primary,
+	/** Off hand: flashlight, lighter. */
+	Secondary,
+	Count UMETA(Hidden)
+};
+
 /** One change an item makes to one stat when it is used. Example: Hunger -30. */
 USTRUCT(BlueprintType)
 struct ASHFALL_API FAshfallItemEffect
@@ -65,6 +79,8 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Item") float Weight = 0.1f;
 	/** What kind of thing this is, e.g. Item.Consumable.Food. Used for filters, loot tables and recipes. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Item", meta = (Categories = "Item")) FGameplayTagContainer ItemTags;
+	/** Equipment slots this item can be put into. Empty = cannot be equipped. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Item|Equipment") TArray<EAshfallEquipSlot> AllowedSlots;
 	/** Barter value of one piece in trade units (M8). 0 = cannot be sold. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Item|Economy", meta = (ClampMin = "0")) float BaseValue = 0.f;
 
@@ -102,6 +118,7 @@ public:
 	/** Sum of all effects on one stat. 0 when the item does not touch it. */
 	UFUNCTION(BlueprintPure, Category = "Item") float GetEffectAmount(EAshfallItemStat Stat) const;
 	UFUNCTION(BlueprintPure, Category = "Item") bool HasEffect(EAshfallItemStat Stat) const { return !FMath::IsNearlyZero(GetEffectAmount(Stat)); }
+	UFUNCTION(BlueprintPure, Category = "Item") bool CanEquipIn(EAshfallEquipSlot Slot) const { return AllowedSlots.Contains(Slot); }
 	UFUNCTION(BlueprintPure, Category = "Item") bool IsWeapon() const { return Weapon != nullptr; }
 	UFUNCTION(BlueprintPure, Category = "Item") bool IsAmmo() const { return !Weapon && !Caliber.IsNone(); }
 };

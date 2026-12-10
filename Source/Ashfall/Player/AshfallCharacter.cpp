@@ -17,6 +17,7 @@
 #include "Player/AshfallPlayerState.h"
 #include "Player/AshfallShoulderViewComponent.h"
 #include "Survival/AshfallSurvivalStatsComponent.h"
+#include "GameplayTagContainer.h"
 #include "TimerManager.h"
 
 AAshfallCharacter::AAshfallCharacter(const FObjectInitializer& ObjectInitializer)
@@ -68,6 +69,10 @@ void AAshfallCharacter::BeginPlay()
 	ApplyFlashlightTuning();
 	ApplyFlashlightState();
 	ApplySpeed(false);
+	if (Inventory && HasAuthority())
+	{
+		Inventory->OnChanged.AddUniqueDynamic(this, &AAshfallCharacter::HandleInventoryChanged);
+	}
 	if (SurvivalStats)
 	{
 		// the server drops sprint when stamina runs dry; the owner follows through replication
@@ -180,9 +185,31 @@ void AAshfallCharacter::ApplySpeed(bool bSprint)
 
 // ---------------------------------------------------------------- flashlight
 
+bool AAshfallCharacter::HasFlashlightEquipped() const
+{
+	static const FGameplayTag FlashlightTag = FGameplayTag::RequestGameplayTag(TEXT("Item.Tool.Flashlight"), false);
+	return Inventory && FlashlightTag.IsValid() && Inventory->HasEquippedTag(FlashlightTag);
+}
+
 void AAshfallCharacter::RequestToggleFlashlight()
 {
+	// the owner has its equipment replicated, so it can say no without asking the server
+	if (!bFlashlightOn && !HasFlashlightEquipped())
+	{
+		return;
+	}
 	Server_SetFlashlight(!bFlashlightOn);
+}
+
+void AAshfallCharacter::HandleInventoryChanged()
+{
+	// server: the light goes out when the flashlight is put away
+	if (bFlashlightOn && !HasFlashlightEquipped())
+	{
+		bFlashlightOn = false;
+		ApplyFlashlightState();
+		ForceNetUpdate();
+	}
 }
 
 void AAshfallCharacter::Server_SetFlashlight_Implementation(bool bOn)
@@ -195,6 +222,11 @@ void AAshfallCharacter::Server_SetFlashlight_Implementation(bool bOn)
 	}
 	if (bFlashlightOn == bOn)
 	{
+		return;
+	}
+	if (bOn && !HasFlashlightEquipped())
+	{
+		UE_LOG(LogAshfall, Warning, TEXT("Server: flashlight switched on without a flashlight in hand. Ignored."));
 		return;
 	}
 	bFlashlightOn = bOn;
