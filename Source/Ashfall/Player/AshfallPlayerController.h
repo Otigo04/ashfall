@@ -8,6 +8,7 @@ class AAshfallCharacter;
 class UInputAction;
 class UInputMappingContext;
 class UUserWidget;
+class AAshfallLootContainer;
 class UAshfallInventoryScreen;
 class UAshfallAimPromptWidget;
 struct FInputActionValue;
@@ -34,7 +35,17 @@ public:
 
 	/** Tab. Opens the inventory screen (local player only) or closes it. */
 	void ToggleInventory();
+	/** Closes the screen; a container that was open is released on the server. */
 	void CloseInventory();
+	/** Server tells the owner: you now have this container; open the screen with the loot panel. */
+	UFUNCTION(Client, Reliable)
+	void Client_OpenLoot(AAshfallLootContainer* Container);
+	/** Server tells the owner: the container was taken away (walked off, died); close the panel. */
+	UFUNCTION(Client, Reliable)
+	void Client_CloseLoot();
+	/** The owner closed the loot panel: the container is free for others again. */
+	UFUNCTION(Server, Reliable)
+	void Server_ReleaseLoot(AAshfallLootContainer* Container);
 	bool IsInventoryOpen() const { return InventoryScreen != nullptr; }
 
 protected:
@@ -108,7 +119,11 @@ private:
 
 	AAshfallCharacter* GetAshfallCharacter() const;
 
+	/** Opens the screen without a container (Tab) and returns it, or null if that is not possible right now. */
+	UAshfallInventoryScreen* OpenInventoryScreen();
+
 	UPROPERTY(Transient) TObjectPtr<UAshfallInventoryScreen> InventoryScreen;
+	TWeakObjectPtr<AAshfallLootContainer> OpenContainer;
 	UPROPERTY(Transient) TObjectPtr<UAshfallAimPromptWidget> PromptWidget;
 
 #if !UE_BUILD_SHIPPING

@@ -1,6 +1,8 @@
 #include "Inventory/AshfallInventoryComponent.h"
 #include "Inventory/AshfallItemDefinition.h"
 #include "Inventory/AshfallItemPickup.h"
+#include "Inventory/AshfallContainerComponent.h"
+#include "Inventory/AshfallLootContainer.h"
 
 #include "Combat/AshfallHealthComponent.h"
 #include "Core/AshfallLog.h"
@@ -34,8 +36,10 @@ UAshfallInventoryComponent::UAshfallInventoryComponent()
 void UAshfallInventoryComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
-	// Only the owning player sees what it carries.
-	DOREPLIFETIME_CONDITION(UAshfallInventoryComponent, ItemList, COND_OwnerOnly);
+	// Only the owning player sees what it carries; a container's grid goes to everybody (ContentCondition).
+	FDoRepLifetimeParams ContentParams;
+	ContentParams.Condition = ContentCondition;
+	DOREPLIFETIME_WITH_PARAMS_FAST(UAshfallInventoryComponent, ItemList, ContentParams);
 	DOREPLIFETIME_CONDITION(UAshfallInventoryComponent, Slots, COND_OwnerOnly);
 	DOREPLIFETIME_CONDITION(UAshfallInventoryComponent, Equipment, COND_OwnerOnly);
 }
@@ -417,6 +421,142 @@ bool UAshfallInventoryComponent::UseItem(int32 Id)
 		return false;
 	}
 	return Consume(Id, 1);
+}
+
+void UAshfallInventoryComponent::DrainInto(UAshfallInventoryComponent* Target, TArray<FAshfallItemStack>& OutLeft)
+{
+	if (!Target || !CanChange())
+	{
+		return;
+	}
+	auto Pour = [&](const FAshfallItemStack& Stack)
+	{
+		if (!Stack.IsValid())
+		{
+			return;
+		}
+		const int32 Left = Target->Add(Stack);
+		if (Left > 0)
+		{
+			FAshfallItemStack Rest = Stack;
+			Rest.Count = Left;
+			OutLeft.Add(Rest);
+		}
+	};
+	const TArray<FAshfallItemStack> GridItems = ItemList.Items;   // Add on the target never touches this list
+	for (const FAshfallItemStack& Stack : GridItems)
+	{
+		Pour(Stack);
+	}
+	for (const FAshfallItemStack& Stack : Equipment)
+	{
+		Pour(Stack);
+	}
+	for (const FAshfallItemStack& Stack : Slots)
+	{
+		Pour(Stack);
+	}
+	ItemList.Items.Reset();
+	ItemList.MarkArrayDirty();
+	for (FAshfallItemStack& Stack : Equipment)
+	{
+		Stack = FAshfallItemStack();
+	}
+	for (FAshfallItemStack& Stack : Slots)
+	{
+		Stack = FAshfallItemStack();
+	}
+	Changed();
+}
+
+AAshfallLootContainer* UAshfallInventoryComponent::ResolveOpenContainer(AActor* Candidate) const
+{
+	AAshfallLootContainer* Box = Cast<AAshfallLootContainer>(Candidate);
+	const APawn* Pawn = Cast<APawn>(GetOwner());
+	if (!Box || !Pawn || bLocalView || !GetOwner()->HasAuthority() || !UAshfallHealthComponent::IsAliveActor(GetOwner()))
+	{
+		UE_LOG(LogAshfall, Warning, TEXT("Container request from '%s' refused: no valid container or pawn."), *GetNameSafe(GetOwner()));
+		return nullptr;
+	}
+	if (!Box->IsLockedBy(Pawn->GetPlayerState()) || !Box->IsInReachOf(Pawn))
+	{
+		UE_LOG(LogAshfall, Warning, TEXT("Container request from '%s' refused: '%s' is not open for them or too far away."),
+			*GetNameSafe(GetOwner()), *Box->GetName());
+		return nullptr;
+	}
+	return Box;
+}
+
+bool UAshfallInventoryComponent::TakeOne(AAshfallLootContainer* Box, int32 Id, const FIntPoint& Cell, bool bRotated, bool bAutoPlace)
+{
+	UAshfallInventoryComponent* Content = Box->GetContents();
+	FAshfallItemStack Taken;
+	if (!Content || !Content->Remove(Id, Taken))
+	{
+		return false;
+	}
+	const int32 Total = Taken.Count;
+	bool bGotIt = !bAutoPlace && Place(Taken, Cell, bRotated);
+	if (!bGotIt)
+	{
+		const int32 Left = Add(Taken);
+		if (Left > 0)
+		{
+			Taken.Count = Left;
+			Content->Add(Taken);   // the space it came from is free again
+		}
+		bGotIt = Left < Total;
+	}
+	return bGotIt;
+}
+
+void UAshfallInventoryComponent::Server_TakeFromContainer_Implementation(AActor* Container, int32 Id, FIntPoint Cell, bool bRotated, bool bAutoPlace)
+{
+	if (AAshfallLootContainer* Box = ResolveOpenContainer(Container))
+	{
+		TakeOne(Box, Id, Cell, bRotated, bAutoPlace);
+	}
+}
+
+void UAshfallInventoryComponent::Server_PutIntoContainer_Implementation(AActor* Container, int32 Id, FIntPoint Cell, bool bRotated, bool bAutoPlace)
+{
+	AAshfallLootContainer* Box = ResolveOpenContainer(Container);
+	UAshfallInventoryComponent* Content = Box ? Box->GetContents() : nullptr;
+	FAshfallItemStack Moved;
+	if (!Content || !Remove(Id, Moved))
+	{
+		return;
+	}
+	const int32 Total = Moved.Count;
+	bool bGotIt = !bAutoPlace && Content->Place(Moved, Cell, bRotated);
+	if (!bGotIt)
+	{
+		const int32 Left = Content->Add(Moved);
+		if (Left > 0)
+		{
+			Moved.Count = Left;
+			Add(Moved);   // back into the bag, where it came from
+		}
+		bGotIt = Left < Total;
+	}
+}
+
+void UAshfallInventoryComponent::Server_TakeAllFromContainer_Implementation(AActor* Container)
+{
+	AAshfallLootContainer* Box = ResolveOpenContainer(Container);
+	if (!Box || !Box->GetContents())
+	{
+		return;
+	}
+	TArray<int32> Ids;
+	for (const FAshfallItemStack& Stack : Box->GetContents()->GetItems())
+	{
+		Ids.Add(Stack.Id);
+	}
+	for (const int32 Id : Ids)
+	{
+		TakeOne(Box, Id, FIntPoint::ZeroValue, false, true);   // what does not fit stays inside
+	}
 }
 
 bool UAshfallInventoryComponent::DropItem(int32 Id, int32 Count)

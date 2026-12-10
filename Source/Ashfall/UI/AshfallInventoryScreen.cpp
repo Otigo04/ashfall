@@ -99,16 +99,36 @@ UAshfallInventoryScreen::UAshfallInventoryScreen(const FObjectInitializer& Initi
 
 // ---------------------------------------------------------------- layout and hit tests
 
+void UAshfallInventoryScreen::SetLoot(UAshfallInventoryComponent* InLoot, AActor* InContainer, const FText& Title)
+{
+	Loot = InLoot;
+	LootActor = InContainer;
+	LootTitle = Title;
+	Drag = FDrag();
+	CloseMenu();
+}
+
+void UAshfallInventoryScreen::ClearLoot()
+{
+	Loot.Reset();
+	LootActor.Reset();
+	Drag = FDrag();
+	CloseMenu();
+}
+
 UAshfallInventoryScreen::FLayout UAshfallInventoryScreen::MakeLayout(const FVector2D& Size) const
 {
 	FLayout Layout;
 	const UAshfallInventoryComponent* Bag = Inventory.Get();
+	const UAshfallInventoryComponent* Box = Loot.Get();
 	const FIntPoint Grid = Bag ? Bag->GridSize : FIntPoint(7, 8);
+	const FIntPoint LootCells = Box ? Box->GridSize : FIntPoint::ZeroValue;
+	const int32 Panels = Box ? 3 : 2;
 
 	// the cell size is the largest that lets both panels fit the screen
 	const float FromEquipHeight = (Size.Y - 2.f * ScreenMargin - TitleHeight - Pad - SlotCount * (SlotLabelHeight + SlotGap)) / (SlotCount * 2.f);
-	const float FromBagHeight = (Size.Y - 2.f * ScreenMargin - TitleHeight - Pad - WeightHeight) / FMath::Max(Grid.Y, 1);
-	const float FromWidth = (Size.X - 2.f * ScreenMargin - PanelGap - 4.f * Pad) / (SlotWidthCells + FMath::Max(Grid.X, 1));
+	const float FromBagHeight = (Size.Y - 2.f * ScreenMargin - TitleHeight - Pad - WeightHeight) / FMath::Max3(Grid.Y, LootCells.Y, 1);
+	const float FromWidth = (Size.X - 2.f * ScreenMargin - (Panels - 1) * PanelGap - 2.f * Panels * Pad) / (SlotWidthCells + FMath::Max(Grid.X, 1) + LootCells.X);
 	const float C = FMath::Clamp(FMath::FloorToFloat(FMath::Min3(FromEquipHeight, FromBagHeight, FromWidth)), 22.f, 62.f);
 	Layout.Cell = C;
 
@@ -116,13 +136,26 @@ UAshfallInventoryScreen::FLayout UAshfallInventoryScreen::MakeLayout(const FVect
 	const float BagWidth = Grid.X * C + 2.f * Pad;
 	const float EquipHeight = TitleHeight + SlotCount * (SlotLabelHeight + 2.f * C + SlotGap) + Pad;
 	const float BagHeight = TitleHeight + Grid.Y * C + WeightHeight + Pad;
-	const float X0 = (Size.X - (EquipWidth + PanelGap + BagWidth)) * 0.5f;
-	const float Top = FMath::Max(ScreenMargin * 0.5f, (Size.Y - FMath::Max(EquipHeight, BagHeight)) * 0.5f);
+	const float LootWidth = Box ? LootCells.X * C + 2.f * Pad : 0.f;
+	const float LootHeight = Box ? TitleHeight + LootCells.Y * C + WeightHeight + Pad : 0.f;
+	const float TotalWidth = EquipWidth + PanelGap + BagWidth + (Box ? PanelGap + LootWidth : 0.f);
+	const float X0 = (Size.X - TotalWidth) * 0.5f;
+	const float Top = FMath::Max(ScreenMargin * 0.5f, (Size.Y - FMath::Max3(EquipHeight, BagHeight, LootHeight)) * 0.5f);
 
 	Layout.EquipPanel = FBox2D(FVector2D(X0, Top), FVector2D(X0 + EquipWidth, Top + EquipHeight));
 	Layout.BagPanel = FBox2D(FVector2D(X0 + EquipWidth + PanelGap, Top), FVector2D(X0 + EquipWidth + PanelGap + BagWidth, Top + BagHeight));
 	Layout.Grid = FBox2D(FVector2D(Layout.BagPanel.Min.X + Pad, Layout.BagPanel.Min.Y + TitleHeight),
 		FVector2D(Layout.BagPanel.Min.X + Pad + Grid.X * C, Layout.BagPanel.Min.Y + TitleHeight + Grid.Y * C));
+	if (Box)
+	{
+		const float LootX = X0 + EquipWidth + PanelGap + BagWidth + PanelGap;
+		Layout.LootPanel = FBox2D(FVector2D(LootX, Top), FVector2D(LootX + LootWidth, Top + LootHeight));
+		Layout.LootGrid = FBox2D(FVector2D(LootX + Pad, Top + TitleHeight),
+			FVector2D(LootX + Pad + LootCells.X * C, Top + TitleHeight + LootCells.Y * C));
+		const float ButtonWidth = FMath::Min(170.f, LootCells.X * C);
+		Layout.TakeAll = FBox2D(FVector2D(Layout.LootGrid.Min.X, Layout.LootGrid.Max.Y + 6.f),
+			FVector2D(Layout.LootGrid.Min.X + ButtonWidth, Layout.LootGrid.Max.Y + 6.f + 24.f));
+	}
 	for (int32 i = 0; i < SlotCount; ++i)
 	{
 		const float Y = Top + TitleHeight + i * (SlotLabelHeight + 2.f * C + SlotGap) + SlotLabelHeight;
@@ -154,9 +187,9 @@ bool UAshfallInventoryScreen::CellAt(const FLayout& Layout, const FVector2D& At,
 	return true;
 }
 
-FIntPoint UAshfallInventoryScreen::DropCell(const FLayout& Layout, const FVector2D& At) const
+FIntPoint UAshfallInventoryScreen::DropCell(const FLayout& Layout, const FBox2D& Grid, const FVector2D& At) const
 {
-	const FVector2D Local = (At - Layout.Grid.Min) / Layout.Cell - Drag.Grab;
+	const FVector2D Local = (At - Grid.Min) / Layout.Cell - Drag.Grab;
 	return FIntPoint(FMath::RoundToInt32(Local.X), FMath::RoundToInt32(Local.Y));
 }
 
@@ -196,6 +229,19 @@ bool UAshfallInventoryScreen::PickAt(const FLayout& Layout, const FVector2D& At,
 			return true;
 		}
 	}
+	if (const UAshfallInventoryComponent* Box = Loot.Get(); Box && Layout.LootGrid.IsInside(At))
+	{
+		const FVector2D Local = (At - Layout.LootGrid.Min) / Layout.Cell;
+		if (const FAshfallItemStack* Stack = Box->FindAt(FIntPoint(FMath::FloorToInt32(Local.X), FMath::FloorToInt32(Local.Y))))
+		{
+			OutDrag = FDrag();
+			OutDrag.bFromLoot = true;
+			OutDrag.Stack = *Stack;
+			OutDrag.bRotated = Stack->bRotated;
+			OutDrag.Grab = Local - FVector2D(Stack->Cell.X, Stack->Cell.Y);
+			return true;
+		}
+	}
 	return false;
 }
 
@@ -222,8 +268,24 @@ void UAshfallInventoryScreen::BuildMenu(const FDrag& Item, const FVector2D& At)
 		return;
 	}
 	const TWeakObjectPtr<UAshfallInventoryComponent> Bag = Inventory;
+	const TWeakObjectPtr<AActor> Box = LootActor;
 	const int32 Id = Item.Stack.Id;
 
+	if (Item.bFromLoot)
+	{
+		Menu.Add({ FText::FromString(TEXT("Nehmen")), true, [Bag, Box, Id]
+		{
+			if (Bag.IsValid() && Box.IsValid()) { Bag->Server_TakeFromContainer(Box.Get(), Id, FIntPoint::ZeroValue, false, true); }
+		} });
+		return;
+	}
+	if (!Item.bFromSlot && Box.IsValid())
+	{
+		Menu.Add({ FText::FromString(TEXT("Hineinlegen")), true, [Bag, Box, Id]
+		{
+			if (Bag.IsValid() && Box.IsValid()) { Bag->Server_PutIntoContainer(Box.Get(), Id, FIntPoint::ZeroValue, false, true); }
+		} });
+	}
 	if (!Item.bFromSlot && Definition->bConsumable)
 	{
 		Menu.Add({ UseLabel(Definition), true, [Bag, Id] { if (Bag.IsValid()) { Bag->Server_UseItem(Id); } } });
@@ -271,6 +333,14 @@ void UAshfallInventoryScreen::QuickAction(const FDrag& Item)
 	{
 		return;
 	}
+	if (Item.bFromLoot)
+	{
+		if (AActor* Box = LootActor.Get())
+		{
+			Bag->Server_TakeFromContainer(Box, Item.Stack.Id, FIntPoint::ZeroValue, false, true);
+		}
+		return;
+	}
 	if (Item.bFromSlot)
 	{
 		Bag->Server_UnequipItem(Item.Slot);
@@ -307,11 +377,23 @@ void UAshfallInventoryScreen::EndDrag(const FVector2D& At)
 		return;
 	}
 	const FLayout Layout = MakeLayout(LastSize);
+	AActor* Box = LootActor.Get();
+	if (Box && Layout.LootGrid.IsInside(At))
+	{
+		if (!Held.bFromSlot && !Held.bFromLoot)
+		{
+			Drag = Held;   // DropCell reads the grab offset
+			const FIntPoint Cell = DropCell(Layout, Layout.LootGrid, At);
+			Drag = FDrag();
+			Bag->Server_PutIntoContainer(Box, Held.Stack.Id, Cell, Held.bRotated, false);
+		}
+		return;
+	}
 	const int32 SlotIndex = SlotAt(Layout, At);
 	if (SlotIndex != INDEX_NONE)
 	{
 		const EAshfallEquipSlot Target = static_cast<EAshfallEquipSlot>(SlotIndex);
-		if (!Held.bFromSlot && Held.Stack.Item->CanEquipIn(Target))
+		if (!Held.bFromSlot && !Held.bFromLoot && Held.Stack.Item->CanEquipIn(Target))
 		{
 			Bag->Server_EquipItem(Held.Stack.Id, Target);
 		}
@@ -319,12 +401,19 @@ void UAshfallInventoryScreen::EndDrag(const FVector2D& At)
 	}
 	if (!Layout.Grid.IsInside(At))
 	{
-		return;   // dropped somewhere else: nothing happens (dropping into the world comes later)
+		return;   // dropped somewhere else: nothing happens
 	}
 	Drag = Held;   // DropCell reads the grab offset
-	const FIntPoint Cell = DropCell(Layout, At);
+	const FIntPoint Cell = DropCell(Layout, Layout.Grid, At);
 	Drag = FDrag();
-	if (Held.bFromSlot)
+	if (Held.bFromLoot)
+	{
+		if (Box)
+		{
+			Bag->Server_TakeFromContainer(Box, Held.Stack.Id, Cell, Held.bRotated, false);
+		}
+	}
+	else if (Held.bFromSlot)
 	{
 		Bag->Server_UnequipItemTo(Held.Slot, Cell, Held.bRotated);
 	}
@@ -403,6 +492,14 @@ FReply UAshfallInventoryScreen::NativeOnMouseButtonDown(const FGeometry& Geometr
 	}
 
 	const FLayout Layout = MakeLayout(LastSize);
+	if (bLeft && Loot.IsValid() && Layout.TakeAll.IsInside(At))
+	{
+		if (UAshfallInventoryComponent* Bag = Inventory.Get(); Bag && LootActor.IsValid())
+		{
+			Bag->Server_TakeAllFromContainer(LootActor.Get());
+		}
+		return FReply::Handled();
+	}
 	FDrag Picked;
 	if (bLeft && PickAt(Layout, At, Picked))
 	{
@@ -459,7 +556,7 @@ FReply UAshfallInventoryScreen::NativeOnKeyDown(const FGeometry& Geometry, const
 		CloseScreen();
 		return FReply::Handled();
 	}
-	if (Key == EKeys::R && Drag.bActive && !Drag.bFromSlot && Drag.Stack.Item && Drag.Stack.Item->Size.X != Drag.Stack.Item->Size.Y)
+	if (Key == EKeys::R && Drag.bActive && !Drag.bFromSlot && !Drag.bFromLoot && Drag.Stack.Item && Drag.Stack.Item->Size.X != Drag.Stack.Item->Size.Y)
 	{
 		Drag.bRotated = !Drag.bRotated;
 		const FIntPoint Footprint = FootprintOf(Drag.Stack.Item, Drag.bRotated);
@@ -604,7 +701,7 @@ int32 UAshfallInventoryScreen::NativePaint(const FPaintArgs& Args, const FGeomet
 			const FVector2D At = Area.GetCenter() - Tile * 0.5;
 			DrawItem(Held, FBox2D(At, At + Tile), 1.f, L + 5);
 		}
-		if (Drag.bActive && !Drag.bFromSlot && Drag.Stack.Item)
+		if (Drag.bActive && !Drag.bFromSlot && !Drag.bFromLoot && Drag.Stack.Item)
 		{
 			if (Drag.Stack.Item->CanEquipIn(Which))
 			{
@@ -626,7 +723,7 @@ int32 UAshfallInventoryScreen::NativePaint(const FPaintArgs& Args, const FGeomet
 	}
 	for (const FAshfallItemStack& Stack : Bag->GetItems())
 	{
-		if (!Stack.IsValid() || (Drag.bActive && !Drag.bFromSlot && Drag.Stack.Id == Stack.Id))
+		if (!Stack.IsValid() || (Drag.bActive && !Drag.bFromSlot && !Drag.bFromLoot && Drag.Stack.Id == Stack.Id))
 		{
 			continue;
 		}
@@ -636,21 +733,59 @@ int32 UAshfallInventoryScreen::NativePaint(const FPaintArgs& Args, const FGeomet
 	}
 	Text(FString(TEXT("Gewicht: ")) + WeightText(Bag->GetWeight()), 12, FVector2D(Layout.Grid.Min.X, Layout.Grid.Max.Y + 10), TextColor, L + 3);
 
+	// ---- loot panel (a container is open)
+	const UAshfallInventoryComponent* LootBox = Loot.Get();
+	if (LootBox)
+	{
+		Rect(Layout.LootPanel, PanelColor, L + 1);
+		Frame(Layout.LootPanel, EdgeColor, L + 2);
+		Text(LootTitle.ToString().ToUpper(), 14, Layout.LootPanel.Min + FVector2D(Pad, 8), AccentColor, L + 3);
+		for (int32 Y = 0; Y < LootBox->GridSize.Y; ++Y)
+		{
+			for (int32 X = 0; X < LootBox->GridSize.X; ++X)
+			{
+				Box(Layout.LootGrid.Min + FVector2D(X * C + 1, Y * C + 1), FVector2D(C - 2, C - 2), CellColor, L + 3);
+			}
+		}
+		for (const FAshfallItemStack& Stack : LootBox->GetItems())
+		{
+			if (!Stack.IsValid() || (Drag.bActive && Drag.bFromLoot && Drag.Stack.Id == Stack.Id))
+			{
+				continue;
+			}
+			const FIntPoint Footprint = Stack.Footprint();
+			const FVector2D Min = Layout.LootGrid.Min + FVector2D(Stack.Cell.X, Stack.Cell.Y) * C;
+			DrawItem(Stack, FBox2D(Min, Min + FVector2D(Footprint.X, Footprint.Y) * C), 1.f, L + 5);
+		}
+		const bool bHot = Layout.TakeAll.IsInside(Mouse) && Menu.IsEmpty();
+		Rect(Layout.TakeAll, bHot ? FLinearColor(0.05f, 0.045f, 0.03f, 1.f) : CellColor, L + 3);
+		Frame(Layout.TakeAll, bHot ? AccentColor : EdgeColor, L + 4);
+		Text(TEXT("Alles nehmen"), 12, Layout.TakeAll.Min + FVector2D(12, 4), bHot ? AccentColor : TextColor, L + 5);
+	}
+
 	// ---- where a drag would land
 	if (Drag.bActive && Drag.Stack.Item)
 	{
 		const FIntPoint Footprint = FootprintOf(Drag.Stack.Item, Drag.bRotated);
-		if (Layout.Grid.IsInside(Mouse))
+		auto ShowDrop = [&](const UAshfallInventoryComponent* Target, const FBox2D& Grid, int32 IgnoreId, bool bAllowMerge)
 		{
-			const FIntPoint Cell = DropCell(Layout, Mouse);
-			const FAshfallItemStack* Under = Bag->FindAt(Cell);
-			const bool bMerge = !Drag.bFromSlot && Under && Under->Id != Drag.Stack.Id && Under->Item == Drag.Stack.Item
+			const FIntPoint Cell = DropCell(Layout, Grid, Mouse);
+			const FAshfallItemStack* Under = Target->FindAt(Cell);
+			const bool bMerge = bAllowMerge && Under && Under->Id != IgnoreId && Under->Item == Drag.Stack.Item
 				&& Under->Count < Under->Item->MaxStack;
-			const bool bFits = Bag->IsFree(Cell, Footprint, Drag.bFromSlot ? 0 : Drag.Stack.Id) || bMerge;
-			const FVector2D Min = Layout.Grid.Min + FVector2D(Cell.X, Cell.Y) * C;
-			OutDrawElements.PushClip(FSlateClippingZone(AllottedGeometry.ToPaintGeometry(Layout.Grid.GetSize(), FSlateLayoutTransform(Layout.Grid.Min))));
+			const bool bFits = Target->IsFree(Cell, Footprint, IgnoreId) || bMerge;
+			const FVector2D Min = Grid.Min + FVector2D(Cell.X, Cell.Y) * C;
+			OutDrawElements.PushClip(FSlateClippingZone(AllottedGeometry.ToPaintGeometry(Grid.GetSize(), FSlateLayoutTransform(Grid.Min))));
 			Box(Min, FVector2D(Footprint.X, Footprint.Y) * C, bFits ? GoodColor : BadColor, L + 8);
 			OutDrawElements.PopClip();
+		};
+		if (Layout.Grid.IsInside(Mouse))
+		{
+			ShowDrop(Bag, Layout.Grid, (Drag.bFromSlot || Drag.bFromLoot) ? 0 : Drag.Stack.Id, !Drag.bFromSlot);
+		}
+		else if (LootBox && !Drag.bFromSlot && !Drag.bFromLoot && Layout.LootGrid.IsInside(Mouse))
+		{
+			ShowDrop(LootBox, Layout.LootGrid, 0, true);
 		}
 		// the item hangs on the cursor
 		const FVector2D GhostMin = Mouse - Drag.Grab * C;

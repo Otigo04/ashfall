@@ -1,6 +1,6 @@
 # M3 – Items, Vitals, Inventar, Interaktion
 
-> **Status:** in Arbeit · M3.0 (Item-Datenmodell) und M3a (Vitals) gebaut, M3b–M3c offen · **Größe:** L · **Hängt ab von:** M2 (erledigt) · **Nächster Meilenstein:** M4 – Kampf und Lärm-Events
+> **Status:** in Arbeit · M3.0 (Item-Datenmodell) und M3a (Vitals), M3b (Inventar) und M3c (Container, Tod-Tasche) gebaut, Abnahme durch Orhan offen · **Größe:** L · **Hängt ab von:** M2 (erledigt) · **Nächster Meilenstein:** M4 – Kampf und Lärm-Events
 > **Quelle:** `docs/ROADMAP.md` (M3), Regeln aus `CLAUDE.md` (Abschnitt 0, 3, 4, 5, 8).
 > Mit Orhan wird Deutsch gesprochen; Code, Bezeichner, Kommentare und Commit-Messages sind Englisch.
 
@@ -81,9 +81,21 @@ Das Alpha-Inventar (`UAshfallInventoryComponent`, Interaktion, Widget) wird zu e
 
 **Hinweis B1:** Der alte Alpha-Code der Interaktionskomponente (`F`, Kniebeuge, Bodenliste) hängt nicht am Framework-Character und läuft auf Clients noch mit lokalem Verschieben. Das wird in B3 auf Server-RPCs umgestellt. Die Bodenliste ist bis dahin ein lokales Anzeige-Raster (`bLocalView`).
 
-## 6. M3c – Interaktion und Loot-Container (offen)
+## 6. M3c – Interaktion und Loot-Container (gebaut, Abnahme offen)
 
-`IAshfallInteractable` (aus M2) für Pickups und Container. Loot-Container mit **Server-Lock** (immer nur ein Spieler gleichzeitig), Loot-Tabellen nach `ItemTags`. Ersetzt den Test-Schalter aus M2.
+`IAshfallInteractable` (aus M2) für Pickups und Container. Loot-Container mit **Server-Lock** (immer nur ein Spieler gleichzeitig), Loot-Tabellen, Tod-Tasche.
+
+**Gebaut:**
+- `AAshfallLootContainer` (Actor, repliziert, kein Tick): Kiste/Spind/Tasche. `E` sperrt den Container serverseitig für den Spieler (`LockedBy`, repliziert, damit alle "wird gerade durchsucht" sehen) und öffnet bei ihm das Inventarfenster mit **Loot-Panel rechts** (`Client_OpenLoot`). Ein Timer (0,5 s, kein Tick) gibt die Sperre frei, wenn der Spieler weiter als `ReleaseDistanceCm` (420) weg ist oder stirbt; `Tab`/`Esc` gibt sie frei (`Server_ReleaseLoot`).
+- `UAshfallContainerComponent` (erbt vom Inventar): gleiches Raster, Inhalt repliziert an alle (`ContentCondition`), das Fenster zeigt ihn nur dem Sperr-Inhaber.
+- Umlagern per Server-RPC am Inventar des Spielers: `Server_TakeFromContainer`, `Server_PutIntoContainer` (Zelle oder automatisch), `Server_TakeAllFromContainer`. Server prüft: Container gesperrt für diesen Spieler, Spieler lebt, Entfernung. Passt etwas nicht, bleibt es dort, wo es war.
+- Fenster: Ziehen zwischen den Rastern, Doppelklick auf ein Loot-Item = nehmen, Rechtsklick "Nehmen" / "Hineinlegen", Knopf "Alles nehmen".
+- `UAshfallLootTable` (`DA_LootTable_*`): gewichtete Einträge (Item, Gewicht, Menge von/bis, "nichts" möglich), `MinRolls`/`MaxRolls`. Der Server würfelt einmal beim Spielstart, das Ergebnis ist der Inhalt. **Abweichung:** Einträge nennen Items direkt, "nach `ItemTags`" folgt, wenn es mehr Items gibt.
+- **Tod-Tasche:** Stirbt ein Spieler (Gesundheit 0), legt der Server eine Tasche (10×10, `bDeathBag`) mit allem ab: Beutel, Ausrüstung, Waffenslots. Was nicht passt, liegt daneben. Ist die Tasche leer und frei, verschwindet sie. (Der echte Tod-/Downed-Ablauf kommt in M4.)
+- Level: `Tools/Scripts/Make-LootContainers.py` legt `DA_LootTable_Warehouse` an und stellt 3 Kisten in `L_Test_Warehouse`. Der alte M2-Testschalter bleibt vorerst (wird am Ende von M3 mit dem Alpha-Code entfernt).
+- Von Claude mit Host und Client geprüft: Panel öffnet, Doppelklick nimmt, zweiter Spieler sieht "(wird gerade durchsucht)" und kann nicht öffnen, nach `Tab` des ersten öffnet er, Tod-Tasche mit Inhalt (beim Client repliziert), "Alles nehmen", Hineinziehen auf eine Zelle, Sperre fällt beim Tod des Öffnenden. Logs ohne Fehler.
+
+**Offen:** "Beutel voll" nur im Log, Kisten sind Standardwürfel (echte Meshes später), Abstand-Freigabe nur per Test mit Tod geprüft (Bewegung ist bei offenem Fenster gesperrt), 3–4-Spieler-Test.
 
 ## 7. PIE-Abnahme M3.0 (für Orhan)
 
@@ -96,6 +108,6 @@ Das Alpha-Inventar (`UAshfallInventoryComponent`, Interaktion, Widget) wird zu e
 
 - [x] M3.0: Datenmodell, 17 Items importiert, Schaufenster-Level
 - [x] M3a: Vitals repliziert, Moodles, Item-Effekte wirken serverseitig (2-Spieler-PIE-Test durch Orhan bestanden, 2026-12-10)
-- [ ] M3b: Inventar repliziert, Tragelast, UI
-- [ ] M3c: Loot-Container mit Server-Lock, Pickups repliziert
+- [x] M3b: Inventar repliziert, Tragelast, UI (gebaut und von Claude geprüft, Abnahme durch Orhan offen)
+- [x] M3c: Loot-Container mit Server-Lock, Pickups repliziert (gebaut und von Claude geprüft, Abnahme durch Orhan offen)
 - [ ] 2-Spieler- und 3–4-Spieler-PIE-Test, Testprotokoll aktualisiert

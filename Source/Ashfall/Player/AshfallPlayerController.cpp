@@ -15,6 +15,8 @@
 #include "Survival/AshfallSurvivalStatsComponent.h"
 #include "Inventory/AshfallInventoryComponent.h"
 #include "Inventory/AshfallItemDefinition.h"
+#include "Inventory/AshfallContainerComponent.h"
+#include "Inventory/AshfallLootContainer.h"
 #include "UI/AshfallInventoryScreen.h"
 #include "UI/AshfallAimPromptWidget.h"
 
@@ -204,17 +206,26 @@ void AAshfallPlayerController::ToggleInventory()
 		CloseInventory();
 		return;
 	}
+	OpenInventoryScreen();
+}
+
+UAshfallInventoryScreen* AAshfallPlayerController::OpenInventoryScreen()
+{
+	if (InventoryScreen)
+	{
+		return InventoryScreen;
+	}
 	const AAshfallCharacter* Body = GetAshfallCharacter();
 	UAshfallInventoryComponent* Bag = Body ? Body->FindComponentByClass<UAshfallInventoryComponent>() : nullptr;
 	const AAshfallPlayerState* PS = GetPlayerState<AAshfallPlayerState>();
 	if (!IsLocalController() || !Bag || (PS && !PS->IsAlive()))
 	{
-		return;
+		return nullptr;
 	}
 	InventoryScreen = CreateWidget<UAshfallInventoryScreen>(this, UAshfallInventoryScreen::StaticClass());
 	if (!InventoryScreen)
 	{
-		return;
+		return nullptr;
 	}
 	InventoryScreen->Inventory = Bag;
 	InventoryScreen->AddToViewport(30);
@@ -227,10 +238,51 @@ void AAshfallPlayerController::ToggleInventory()
 	bShowMouseCursor = true;
 	SetIgnoreMoveInput(true);
 	SetIgnoreLookInput(true);
+	return InventoryScreen;
+}
+
+void AAshfallPlayerController::Client_OpenLoot_Implementation(AAshfallLootContainer* Container)
+{
+	if (!IsValid(Container) || !Container->GetContents())
+	{
+		return;
+	}
+	if (UAshfallInventoryScreen* Screen = OpenInventoryScreen())
+	{
+		OpenContainer = Container;
+		Screen->SetLoot(Container->GetContents(), Container, Container->GetTitle());
+	}
+	else
+	{
+		Server_ReleaseLoot(Container);   // cannot show it (dead, no pawn): do not keep it locked
+	}
+}
+
+void AAshfallPlayerController::Client_CloseLoot_Implementation()
+{
+	OpenContainer.Reset();   // the server already released it
+	if (InventoryScreen)
+	{
+		InventoryScreen->ClearLoot();
+	}
+}
+
+void AAshfallPlayerController::Server_ReleaseLoot_Implementation(AAshfallLootContainer* Container)
+{
+	const APlayerState* Mine = GetPlayerState<APlayerState>();
+	if (IsValid(Container) && Container->IsLockedBy(Mine))
+	{
+		Container->Release();
+	}
 }
 
 void AAshfallPlayerController::CloseInventory()
 {
+	if (AAshfallLootContainer* Container = OpenContainer.Get())
+	{
+		Server_ReleaseLoot(Container);
+	}
+	OpenContainer.Reset();
 	if (!InventoryScreen)
 	{
 		return;

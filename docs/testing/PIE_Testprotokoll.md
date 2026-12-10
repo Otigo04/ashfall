@@ -104,3 +104,24 @@ Abschluss 2026-12-10: Tests 9-12 und 14 hat Claude im Auftrag von Orhan per simu
 | 9 | Log ohne `Accessed None` | ✓ | Claude-Lauf: Host- und Client-Log ohne Fehler |
 
 Hinweis: Orhan startete zuerst als Standalone (`NetMode=0`, getrennte Spiele). Mit Net Mode "Als Listen-Server spielen" funktionierte alles.
+
+## M3b/M3c Inventar, Container, Tod-Tasche (für Orhan, 2026-12-10)
+
+Setup: `L_Test_Warehouse`, Net Mode "Als Listen-Server spielen", 2 Spieler. Drei Kisten stehen ca. 4–6 m vor den Spawnpunkten (die Spieler schauen nach -X).
+
+| # | Testschritt | Erwartet | Ergebnis |
+|---|---|---|---|
+| 1 | Spieler 1 geht an eine Kiste, zielt drauf | "[E] Kiste durchsuchen" unter dem Fadenkreuz | |
+| 2 | `E` | Fenster mit Loot-Panel "KISTE" rechts, Items drin | |
+| 3 | Doppelklick auf ein Item im Panel | Item wandert ins eigene Inventar, Gewicht steigt | |
+| 4 | Spieler 2 zielt auf dieselbe Kiste | "Kiste (wird gerade durchsucht)", `E` öffnet nichts | |
+| 5 | Spieler 1 drückt `Tab` | Fenster zu; bei Spieler 2 steht wieder "Kiste durchsuchen" | |
+| 6 | Spieler 2 `E`, "Alles nehmen" | Alles landet im Inventar (was nicht passt, bleibt) | |
+| 7 | Item aus dem Inventar in einen leeren Platz im Loot-Panel ziehen | Item liegt dort | |
+| 8 | Konsole `Ashfall.DebugSetVital 0 Health 0` (Spieler 1 hat Items) | Beutel von Spieler 1 leer, am Boden liegt eine "Hinterlassene Tasche" (bei beiden sichtbar) | |
+| 9 | Spieler 2 öffnet die Tasche | 10×10-Panel mit allem Loot von Spieler 1 | |
+| 10 | Alles nehmen, Fenster zu | Tasche verschwindet | |
+| 11 | Spieler 2 öffnet eine Kiste und stirbt (`DebugSetVital 1 Health 0`) | Panel schließt sich, Kiste ist wieder frei | |
+| 12 | Logs durchsuchen | kein `Accessed None`, keine `LogAshfall`-Warnungen | |
+
+Hinweis: Der Spieler stirbt in M3 noch nicht richtig (Gesundheit 0 = "Schwer verletzt", Tod-Ablauf kommt in M4). Ein Spieler mit Gesundheit 0 kann keine Container öffnen.

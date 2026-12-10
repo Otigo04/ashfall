@@ -12,6 +12,7 @@
 #include "Net/UnrealNetwork.h"
 #include "Combat/AshfallHealthComponent.h"
 #include "Inventory/AshfallInventoryComponent.h"
+#include "Inventory/AshfallLootContainer.h"
 #include "Player/AshfallInteractable.h"
 #include "Player/AshfallMovementComponent.h"
 #include "Player/AshfallPlayerState.h"
@@ -73,6 +74,10 @@ void AAshfallCharacter::BeginPlay()
 	{
 		// server: all changes; owning client: when a change arrives (its own movement prediction needs the load too)
 		Inventory->OnChanged.AddUniqueDynamic(this, &AAshfallCharacter::HandleInventoryChanged);
+	}
+	if (Health && HasAuthority())
+	{
+		Health->OnDeath.AddUniqueDynamic(this, &AAshfallCharacter::HandleDeath);
 	}
 	if (SurvivalStats)
 	{
@@ -202,6 +207,14 @@ void AAshfallCharacter::RequestToggleFlashlight()
 		return;
 	}
 	Server_SetFlashlight(!bFlashlightOn);
+}
+
+void AAshfallCharacter::HandleDeath(const FAshfallDamageInfo& /*Info*/)
+{
+	if (HasAuthority() && Inventory)
+	{
+		AAshfallLootContainer::SpawnDeathBag(GetWorld(), GetActorLocation(), Inventory);
+	}
 }
 
 void AAshfallCharacter::HandleInventoryChanged()

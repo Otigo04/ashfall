@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
+#include "Combat/AshfallHealthComponent.h"   // FAshfallDamageInfo for the death handler
 #include "AshfallCharacter.generated.h"
 
 class AAshfallPlayerState;
@@ -189,6 +190,8 @@ private:
 	/** The light only works with a flashlight item in a hand slot. */
 	bool HasFlashlightEquipped() const;
 	UFUNCTION() void HandleInventoryChanged();
+	/** Server: a dead player leaves a bag with everything they carried. */
+	UFUNCTION() void HandleDeath(const FAshfallDamageInfo& Info);
 	UFUNCTION() void HandleExhaustedChanged();
 
 	void StartLocalTimers();

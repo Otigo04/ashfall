@@ -9,6 +9,7 @@
 #include "AshfallInventoryComponent.generated.h"
 
 class UAshfallItemDefinition;
+class AAshfallLootContainer;
 
 /**
  * One item (or stack) somewhere: in a grid, in a weapon slot or on the floor. A fast array item, so a change of one
@@ -136,11 +137,18 @@ public:
 	bool UseItem(int32 Id);
 	/** Server: puts Count pieces of an item of this grid on the floor in front of the owner as a pickup. */
 	bool DropItem(int32 Id, int32 Count);
+	/** Server: moves everything (grid, equipment, weapon slots) into Target. Pieces that did not fit go to OutLeft. */
+	void DrainInto(UAshfallInventoryComponent* Target, TArray<FAshfallItemStack>& OutLeft);
 
 	// ---- Requests from the owning player; the server validates everything again.
 	UFUNCTION(Server, Reliable) void Server_MoveItem(int32 Id, FIntPoint Cell, bool bRotated);
 	UFUNCTION(Server, Reliable) void Server_UseItem(int32 Id);
 	UFUNCTION(Server, Reliable) void Server_DropItem(int32 Id, int32 Count);
+	/** Container the owner has open (locked for them): one item to a grid cell, or to the first free place if bAutoPlace. */
+	UFUNCTION(Server, Reliable) void Server_TakeFromContainer(AActor* Container, int32 Id, FIntPoint Cell, bool bRotated, bool bAutoPlace);
+	UFUNCTION(Server, Reliable) void Server_PutIntoContainer(AActor* Container, int32 Id, FIntPoint Cell, bool bRotated, bool bAutoPlace);
+	/** Takes everything that fits. */
+	UFUNCTION(Server, Reliable) void Server_TakeAllFromContainer(AActor* Container);
 	UFUNCTION(Server, Reliable) void Server_EquipItem(int32 Id, EAshfallEquipSlot Slot);
 	UFUNCTION(Server, Reliable) void Server_UnequipItem(EAshfallEquipSlot Slot);
 	UFUNCTION(Server, Reliable) void Server_UnequipItemTo(EAshfallEquipSlot Slot, FIntPoint Cell, bool bRotated);
@@ -154,7 +162,13 @@ public:
 protected:
 	virtual void BeginPlay() override;
 
+	/** Who gets the grid content: the owner only (a player's bag) or everybody (a container, see UAshfallContainerComponent). */
+	ELifetimeCondition ContentCondition = COND_OwnerOnly;
+
 private:
+	/** The container if the owner has it open (locked for them), is alive and close enough; otherwise null (and a log line). */
+	AAshfallLootContainer* ResolveOpenContainer(AActor* Candidate) const;
+	bool TakeOne(AAshfallLootContainer* Box, int32 Id, const FIntPoint& Cell, bool bRotated, bool bAutoPlace);
 	void Changed();
 	/** False (with a log line) on a client: the server owns the content. */
 	bool CanChange() const;
