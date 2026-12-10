@@ -2,7 +2,7 @@
 
 Sources: one `.blend` per item in `ExternalAssets/Blender/Items/<Category>/SM_Item_<Name>.blend` (body, lid or cap, collision, open and close actions). FBX files in `ExternalAssets/Export/Items/<Category>/`, one per mesh.
 Rebuild (run in Blender, in this order): start from an empty file, `Tools/Blender/build_items.py`, optionally `preview_items.py` (video), then `export_items.py` (it ends in the last item file, so run it last).
-Status: **not yet imported or tested in UE**. Not made in Blender: `DA_Item_*` data assets (stack size, weight, tags), `T_Icon_Item_*` icons, pickup actors, and the code that plays the open motion.
+Status: **imported into UE** (2026-12-10, `Tools/Scripts/Import-LootItems.py`, see `docs/milestones/M3_Vitals_Inventar_Interaktion.md`): meshes, `M_Item_*` materials in `Items/Common`, and `DA_Item_<Folder>_<Name>` data assets in `Content/Ashfall/Items/<Folder>`. Lids and caps are `WorldParts` of the data asset. Still open: `T_Icon_Item_*` icons, the code that plays the open motion, simple collision (the `UCX_` boxes are not taken over by the import).
 
 ## Conventions
 Real-world size in cm, Z up, label towards -Y. Origin of the body = bottom centre of the assembled item (standing items stand on it, lying items rest on it). One convex `UCX_` box per mesh.
