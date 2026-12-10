@@ -8,11 +8,11 @@ import unreal
 MAP = "/Game/Ashfall/Maps/Dev/L_Dev_ItemShowcase"
 ITEM_ROOT = "/Game/Ashfall/Items"
 PER_ROW = 6
-SPACING = 70.0     # cm between items
-ROW_GAP = 90.0     # cm between rows
+SPACING = 110.0    # cm between items
+ROW_GAP = 170.0    # cm between rows
 
 if unreal.EditorAssetLibrary.does_asset_exist(MAP):
-    unreal.EditorAssetLibrary.delete_asset(MAP)
+    unreal.EditorAssetLibrary.delete_asset(MAP)  # rebuilt from scratch every run
 unreal.EditorLevelLibrary.new_level(MAP)
 sub = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
 
@@ -50,17 +50,17 @@ for i, name in enumerate(assets):
     if not da:
         continue
     row, col = divmod(i, PER_ROW)
-    x = 120.0 + row * ROW_GAP
+    x = 160.0 + row * ROW_GAP
     y = (col - (PER_ROW - 1) / 2.0) * SPACING
     pickup = spawn(unreal.AshfallItemPickup, (x, y, 0), label="Pickup_" + name[8:])
     stack = unreal.AshfallItemStack()
     stack.set_editor_property("item", da)
     stack.set_editor_property("count", 1)
     pickup.set_editor_property("stack", stack)
-    text = spawn(unreal.TextRenderActor, (x, y, 28), (0, 0, 180), "Label_" + name[8:])
+    text = spawn(unreal.TextRenderActor, (x, y, 60), (0, 0, 180), "Label_" + name[8:])
     comp = text.text_render
     comp.set_editor_property("text", str(da.get_editor_property("display_name")))
-    comp.set_editor_property("world_size", 3.5)
+    comp.set_editor_property("world_size", 6.0)
     comp.set_editor_property("horizontal_alignment", unreal.HorizTextAligment.EHTA_CENTER)
     comp.set_editor_property("text_render_color", unreal.Color(235, 235, 235, 255))
     count += 1

@@ -30,6 +30,7 @@ void AAshfallItemPickup::BuildVisual()
 		return;
 	}
 	FRotator Lay = FRotator::ZeroRotator;
+	FVector Scale = FVector::OneVector;
 	if (Stack.Item->WorldSkeletalMesh)
 	{
 		USkeletalMeshComponent* Mesh = NewObject<USkeletalMeshComponent>(this);
@@ -42,6 +43,8 @@ void AAshfallItemPickup::BuildVisual()
 		UStaticMeshComponent* Mesh = NewObject<UStaticMeshComponent>(this);
 		Mesh->SetStaticMesh(Stack.Item->WorldMesh);
 		Visual = Mesh;
+		Scale = FVector(Stack.Item->WorldScale);
+		Mesh->SetRelativeScale3D(Scale);
 	}
 	else
 	{
@@ -52,7 +55,7 @@ void AAshfallItemPickup::BuildVisual()
 	Visual->SetRelativeRotation(Lay);
 	Visual->RegisterComponent();
 	// sit the lowest point on the floor
-	const FBoxSphereBounds Bounds = Visual->CalcBounds(FTransform(Lay));
+	const FBoxSphereBounds Bounds = Visual->CalcBounds(FTransform(Lay, FVector::ZeroVector, Scale));
 	Visual->SetRelativeLocation(FVector(-Bounds.Origin.X, -Bounds.Origin.Y, Bounds.BoxExtent.Z - Bounds.Origin.Z + 0.3f));
 
 	// lids and caps ride on the body at their pivot

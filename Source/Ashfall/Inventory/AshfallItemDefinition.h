@@ -84,6 +84,8 @@ public:
 	/** What lies on the floor. A skeletal mesh wins over a static one. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Item|Look") TObjectPtr<UStaticMesh> WorldMesh;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Item|Look") TObjectPtr<USkeletalMesh> WorldSkeletalMesh;
+	/** Uniform size of the world mesh and its parts. Real item sizes read too small next to a 180 cm character, so loot is enlarged. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Item|Look", meta = (ClampMin = "0.1")) float WorldScale = 1.f;
 	/** Lids and caps that belong on WorldMesh. Opening them later is code, the data stays here. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Item|Look") TArray<FAshfallItemPart> WorldParts;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Item|Look") TObjectPtr<USoundBase> Sound;

@@ -14,6 +14,8 @@ PROJECT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 EXPORT = os.path.join(PROJECT, "ExternalAssets", "Export", "Items")
 CONTENT = "/Game/Ashfall/Items"
 COMMON = CONTENT + "/Common"
+# Real sizes are too small next to a 180 cm character. Every loot item is shown this many times larger.
+LOOT_WORLD_SCALE = 2.5
 REPORT = os.environ.get("ASHFALL_IMPORT_REPORT", os.path.join(PROJECT, "Saved", "Import-LootItems.txt"))
 log = []
 
@@ -206,6 +208,7 @@ def make_item(row):
     if dura > 0:
         da.set_editor_property("max_durability", float(dura))
     da.set_editor_property("world_mesh", body)
+    da.set_editor_property("world_scale", LOOT_WORLD_SCALE)
     if part and pivot:
         p = unreal.AshfallItemPart()
         p.set_editor_property("mesh", part)

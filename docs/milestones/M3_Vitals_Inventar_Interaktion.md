@@ -29,6 +29,7 @@ Eine Survival-Schleife im Koop: Der Spieler hat Vitalwerte, trägt Items in eine
 | `bConsumable`, `UseTimeSeconds`, `Effects` | Verbrauch: Liste aus (Wert, Betrag), z. B. `Hunger −30`, `Gesundheit +60` |
 | `bHasDurability`, `MaxDurability` | Verschleiß (Werkzeug, Waffen) |
 | `WorldMesh`, `WorldParts` | Mesh am Boden, plus Deckel/Kappen mit Pivot in cm (`FAshfallItemPart`) |
+| `WorldScale` | Größe in der Welt (Start: 2,5-fach, echte Maße wirken neben dem Charakter zu klein) |
 | `Weapon`, `Caliber` | nur Waffen und Munition |
 
 `HealAmount` (Alpha) ist veraltet und wird beim Laden automatisch zu einem `Health`-Effekt. Hilfsfunktion `GetEffectAmount(Stat)`.
