@@ -125,6 +125,8 @@ public:
 	bool Equip(int32 Id, EAshfallEquipSlot Slot);
 	/** Server: moves the slot content into the grid (first free place). False if the grid is full. */
 	bool Unequip(EAshfallEquipSlot Slot);
+	/** Server: moves the slot content to exactly this grid cell. False if the cells are taken. */
+	bool UnequipTo(EAshfallEquipSlot Slot, const FIntPoint& Cell, bool bRotated);
 
 	/** Server: eats / drinks / applies one piece of an item of this grid to the owner and uses it up. */
 	bool UseItem(int32 Id);
@@ -134,6 +136,7 @@ public:
 	UFUNCTION(Server, Reliable) void Server_UseItem(int32 Id);
 	UFUNCTION(Server, Reliable) void Server_EquipItem(int32 Id, EAshfallEquipSlot Slot);
 	UFUNCTION(Server, Reliable) void Server_UnequipItem(EAshfallEquipSlot Slot);
+	UFUNCTION(Server, Reliable) void Server_UnequipItemTo(EAshfallEquipSlot Slot, FIntPoint Cell, bool bRotated);
 
 	UFUNCTION(BlueprintPure, Category = "Inventory") float GetWeight() const;
 

@@ -492,6 +492,29 @@ bool UAshfallInventoryComponent::Unequip(EAshfallEquipSlot Slot)
 	return true;
 }
 
+bool UAshfallInventoryComponent::UnequipTo(EAshfallEquipSlot Slot, const FIntPoint& Cell, bool bRotated)
+{
+	const int32 SlotIndex = static_cast<int32>(Slot);
+	if (!CanChange() || !Equipment.IsValidIndex(SlotIndex) || !Equipment[SlotIndex].IsValid())
+	{
+		return false;
+	}
+	FAshfallItemStack Piece = Equipment[SlotIndex];
+	Piece.Id = 0;
+	if (!Place(Piece, Cell, bRotated))
+	{
+		return false;
+	}
+	Equipment[SlotIndex] = FAshfallItemStack();
+	Changed();
+	return true;
+}
+
+void UAshfallInventoryComponent::Server_UnequipItemTo_Implementation(EAshfallEquipSlot Slot, FIntPoint Cell, bool bRotated)
+{
+	UnequipTo(Slot, Cell, bRotated);
+}
+
 void UAshfallInventoryComponent::Server_EquipItem_Implementation(int32 Id, EAshfallEquipSlot Slot)
 {
 	Equip(Id, Slot);

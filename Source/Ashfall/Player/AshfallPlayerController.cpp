@@ -15,6 +15,7 @@
 #include "Survival/AshfallSurvivalStatsComponent.h"
 #include "Inventory/AshfallInventoryComponent.h"
 #include "Inventory/AshfallItemDefinition.h"
+#include "UI/AshfallInventoryScreen.h"
 
 #if !UE_BUILD_SHIPPING
 #include "DrawDebugHelpers.h"
@@ -118,6 +119,7 @@ void AAshfallPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 		HUDWidget->RemoveFromParent();
 		HUDWidget = nullptr;
 	}
+	CloseInventory();
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -176,6 +178,62 @@ void AAshfallPlayerController::SetupInputComponent()
 	}
 	if (InteractAction) { Input->BindAction(InteractAction, ETriggerEvent::Started, this, &AAshfallPlayerController::OnInteract); }
 	if (FlashlightAction) { Input->BindAction(FlashlightAction, ETriggerEvent::Started, this, &AAshfallPlayerController::OnFlashlight); }
+	// the enhanced input component blocks BindKey; a plain key binding does the same for this one key
+	FInputKeyBinding TabBinding(FInputChord(EKeys::Tab), IE_Pressed);
+	TabBinding.KeyDelegate.BindDelegate(this, &AAshfallPlayerController::ToggleInventory);
+	Input->KeyBindings.Add(TabBinding);
+}
+
+void AAshfallPlayerController::ToggleInventory()
+{
+	if (InventoryScreen)
+	{
+		CloseInventory();
+		return;
+	}
+	const AAshfallCharacter* Body = GetAshfallCharacter();
+	UAshfallInventoryComponent* Bag = Body ? Body->FindComponentByClass<UAshfallInventoryComponent>() : nullptr;
+	const AAshfallPlayerState* PS = GetPlayerState<AAshfallPlayerState>();
+	if (!IsLocalController() || !Bag || (PS && !PS->IsAlive()))
+	{
+		return;
+	}
+	InventoryScreen = CreateWidget<UAshfallInventoryScreen>(this, UAshfallInventoryScreen::StaticClass());
+	if (!InventoryScreen)
+	{
+		return;
+	}
+	InventoryScreen->Inventory = Bag;
+	InventoryScreen->AddToViewport(30);
+	// the mouse works the screen; the character stands still meanwhile
+	FInputModeGameAndUI Mode;
+	Mode.SetWidgetToFocus(InventoryScreen->TakeWidget());
+	Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+	Mode.SetHideCursorDuringCapture(false);
+	SetInputMode(Mode);
+	bShowMouseCursor = true;
+	SetIgnoreMoveInput(true);
+	SetIgnoreLookInput(true);
+}
+
+void AAshfallPlayerController::CloseInventory()
+{
+	if (!InventoryScreen)
+	{
+		return;
+	}
+	InventoryScreen->RemoveFromParent();
+	InventoryScreen = nullptr;
+	SetInputMode(FInputModeGameOnly());
+	bShowMouseCursor = false;
+	SetIgnoreMoveInput(false);
+	SetIgnoreLookInput(false);
+}
+
+void AAshfallPlayerController::OnUnPossess()
+{
+	CloseInventory();
+	Super::OnUnPossess();
 }
 
 void AAshfallPlayerController::OnMove(const FInputActionValue& Value)
@@ -200,6 +258,7 @@ void AAshfallPlayerController::OnLook(const FInputActionValue& Value)
 
 void AAshfallPlayerController::OnJumpStarted()
 {
+	if (IsInventoryOpen()) { return; }
 	if (AAshfallCharacter* Body = GetAshfallCharacter()) { Body->Jump(); }
 }
 
@@ -220,11 +279,13 @@ void AAshfallPlayerController::OnSprintCompleted()
 
 void AAshfallPlayerController::OnFlashlight()
 {
+	if (IsInventoryOpen()) { return; }
 	if (AAshfallCharacter* Body = GetAshfallCharacter()) { Body->RequestToggleFlashlight(); }
 }
 
 void AAshfallPlayerController::OnInteract()
 {
+	if (IsInventoryOpen()) { return; }
 	const AAshfallCharacter* Body = GetAshfallCharacter();
 	AActor* Focus = Body ? Body->GetFocusedInteractable() : nullptr;
 	if (IsValid(Focus))
@@ -321,6 +382,11 @@ void AAshfallPlayerController::DrawDebugOverlay()
 	if (!World || !GEngine || CVarAshfallDebugOverlay.GetValueOnGameThread() == 0)
 	{
 		return;
+	}
+
+	if (IsInventoryOpen())
+	{
+		return;   // the screen is the thing to look at
 	}
 
 	// status line (local only)

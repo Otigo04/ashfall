@@ -8,6 +8,7 @@ class AAshfallCharacter;
 class UInputAction;
 class UInputMappingContext;
 class UUserWidget;
+class UAshfallInventoryScreen;
 struct FInputActionValue;
 
 /**
@@ -30,8 +31,14 @@ public:
 	UFUNCTION(Server, Reliable)
 	void Server_Interact(AActor* Target);
 
+	/** Tab. Opens the inventory screen (local player only) or closes it. */
+	void ToggleInventory();
+	void CloseInventory();
+	bool IsInventoryOpen() const { return InventoryScreen != nullptr; }
+
 protected:
 	virtual void SetupInputComponent() override;
+	virtual void OnUnPossess() override;
 	virtual void AcknowledgePossession(APawn* P) override;
 
 	/** Adds DefaultMappingContext to the local player's subsystem (local only, safe to call repeatedly). */
@@ -98,6 +105,8 @@ private:
 	void OnFlashlight();
 
 	AAshfallCharacter* GetAshfallCharacter() const;
+
+	UPROPERTY(Transient) TObjectPtr<UAshfallInventoryScreen> InventoryScreen;
 
 #if !UE_BUILD_SHIPPING
 	void DrawDebugOverlay();
