@@ -2,6 +2,7 @@
 #include "Core/AshfallCollision.h"
 #include "Core/AshfallLog.h"
 #include "Inventory/AshfallItemDefinition.h"
+#include "Player/AshfallPlayerController.h"
 
 #include "Components/BoxComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -177,14 +178,15 @@ void AAshfallItemPickup::Interact_Implementation(APawn* Interactor)
 	{
 		Destroy();   // everything went into the bag; clients lose the actor through replication
 	}
-	else if (Left < Before)
-	{
-		Stack.Count = Left;   // part of it fit: the rest stays lying here
-		ForceNetUpdate();
-	}
 	else
 	{
-		UE_LOG(LogAshfall, Log, TEXT("%s: the bag of '%s' has no room for it."), *GetName(), *GetNameSafe(Interactor));
+		if (Left < Before)
+		{
+			Stack.Count = Left;   // part of it fit: the rest stays lying here
+			ForceNetUpdate();
+		}
+		UE_LOG(LogAshfall, Log, TEXT("%s: the bag of '%s' has no room for all of it."), *GetName(), *GetNameSafe(Interactor));
+		AAshfallPlayerController::SendNotice(Interactor, NSLOCTEXT("Ashfall", "BagFull", "Bag full"));
 	}
 }
 

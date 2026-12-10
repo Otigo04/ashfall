@@ -17,7 +17,6 @@ class UAshfallWeaponComponent;
  * With -AshfallTestCombat it plays through the enemy encounter (AshfallWeaponTestCombat.cpp).
  * With -AshfallTestHunt it measures how fast the enemies get the player in the open and in hiding (AshfallWeaponTestHunt.cpp).
  * With -AshfallTestLife it watches patrol life, a noise and the finding of a body (AshfallWeaponTestLife.cpp).
- * With -AshfallTestInventory it picks up, rearranges and loots (AshfallWeaponTestInventory.cpp).
  * With -AshfallTestHands it records close-ups of the hands, the camera views and the stop-aiming-then-run case.
  */
 UCLASS(NotBlueprintable, Transient)
@@ -45,7 +44,6 @@ private:
 	void BuildAI();
 	void BuildHunt();
 	void BuildLife();
-	void BuildInventory();
 	/** Puts the player behind level geometry, out of sight of both. */
 	void PlaceHidden(ACharacter* First, ACharacter* Second);
 	ACharacter* FindEnemy(const TCHAR* Name) const;

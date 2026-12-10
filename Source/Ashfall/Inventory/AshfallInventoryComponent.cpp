@@ -6,6 +6,7 @@
 
 #include "Combat/AshfallHealthComponent.h"
 #include "Core/AshfallLog.h"
+#include "Player/AshfallPlayerController.h"
 #include "Survival/AshfallSurvivalStatsComponent.h"
 
 #include "Engine/World.h"
@@ -504,6 +505,7 @@ bool UAshfallInventoryComponent::TakeOne(AAshfallLootContainer* Box, int32 Id, c
 		{
 			Taken.Count = Left;
 			Content->Add(Taken);   // the space it came from is free again
+			AAshfallPlayerController::SendNotice(GetOwner(), NSLOCTEXT("Ashfall", "BagFull", "Bag full"));
 		}
 		bGotIt = Left < Total;
 	}
@@ -536,6 +538,7 @@ void UAshfallInventoryComponent::Server_PutIntoContainer_Implementation(AActor* 
 		{
 			Moved.Count = Left;
 			Add(Moved);   // back into the bag, where it came from
+			AAshfallPlayerController::SendNotice(GetOwner(), NSLOCTEXT("Ashfall", "ContainerFull", "Container full"));
 		}
 		bGotIt = Left < Total;
 	}

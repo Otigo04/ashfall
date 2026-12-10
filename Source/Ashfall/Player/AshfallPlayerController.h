@@ -48,6 +48,14 @@ public:
 	void Server_ReleaseLoot(AAshfallLootContainer* Container);
 	bool IsInventoryOpen() const { return InventoryScreen != nullptr; }
 
+	/** Server tells the owner a short message ("Bag full"); shown under the crosshair for NoticeSeconds. */
+	UFUNCTION(Client, Reliable)
+	void Client_ShowNotice(const FText& Text);
+	/** Server side helper: sends the notice to the player who controls ForActor (no-op for AI or no controller). */
+	static void SendNotice(const AActor* ForActor, const FText& Text);
+	/** The message to show right now, empty once it has expired. */
+	FText GetNotice() const;
+
 protected:
 	virtual void SetupInputComponent() override;
 	virtual void OnUnPossess() override;
@@ -94,6 +102,10 @@ protected:
 	TObjectPtr<UUserWidget> HUDWidget;
 
 	// ---- Tuning: server validation of Server_Interact ----
+	/** How long a notice from Client_ShowNotice stays on screen. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ashfall|UI", meta = (ClampMin = "0"))
+	float NoticeSeconds = 2.5f;
+
 	/** Extra distance (cm) on top of the character's InteractionMaxDistance for network lag. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ashfall|Interaction", meta = (ClampMin = "0"))
 	float InteractionLagToleranceCm = 50.f;
@@ -125,6 +137,8 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UAshfallInventoryScreen> InventoryScreen;
 	TWeakObjectPtr<AAshfallLootContainer> OpenContainer;
 	UPROPERTY(Transient) TObjectPtr<UAshfallAimPromptWidget> PromptWidget;
+	FText Notice;
+	double NoticeUntil = 0.0;
 
 #if !UE_BUILD_SHIPPING
 	void DrawDebugOverlay();

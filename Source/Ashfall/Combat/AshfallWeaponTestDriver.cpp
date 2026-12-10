@@ -519,8 +519,7 @@ void AAshfallWeaponTestDriver::Tick(float DeltaSeconds)
 		const bool bAI = FParse::Param(FCommandLine::Get(), TEXT("AshfallTestAI"));
 		const bool bHunt = FParse::Param(FCommandLine::Get(), TEXT("AshfallTestHunt"));
 		const bool bLife = FParse::Param(FCommandLine::Get(), TEXT("AshfallTestLife"));
-		const bool bInventory = FParse::Param(FCommandLine::Get(), TEXT("AshfallTestInventory"));
-		if (!bCombat && !bAI && !bHunt && !bLife && !bInventory)
+		if (!bCombat && !bAI && !bHunt && !bLife)
 		{
 			// the other scripts measure the player alone
 			for (TActorIterator<ACharacter> It(GetWorld()); It; ++It)
@@ -532,7 +531,7 @@ void AAshfallWeaponTestDriver::Tick(float DeltaSeconds)
 				}
 			}
 		}
-		if (bMotion || bHands || bCombat || bAI || bHunt || bLife || bInventory)
+		if (bMotion || bHands || bCombat || bAI || bHunt || bLife)
 		{
 			if (Target)
 			{
@@ -542,10 +541,6 @@ void AAshfallWeaponTestDriver::Tick(float DeltaSeconds)
 			if (bCombat)
 			{
 				BuildCombat();
-			}
-			else if (bInventory)
-			{
-				BuildInventory();
 			}
 			else if (bLife)
 			{

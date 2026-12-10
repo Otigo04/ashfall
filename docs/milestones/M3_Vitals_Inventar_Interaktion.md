@@ -1,6 +1,6 @@
 # M3 – Items, Vitals, Inventar, Interaktion
 
-> **Status:** in Arbeit · M3.0 (Item-Datenmodell) und M3a (Vitals), M3b (Inventar) und M3c (Container, Tod-Tasche) gebaut, Abnahme durch Orhan offen · **Größe:** L · **Hängt ab von:** M2 (erledigt) · **Nächster Meilenstein:** M4 – Kampf und Lärm-Events
+> **Status:** in Arbeit · M3.0 (Item-Datenmodell) und M3a (Vitals), M3b (Inventar) und M3c (Container, Tod-Tasche) gebaut und von Orhan abgenommen (2026-12-10); Alpha-Code entfernt · **Größe:** L · **Hängt ab von:** M2 (erledigt) · **Nächster Meilenstein:** M4 – Kampf und Lärm-Events
 > **Quelle:** `docs/ROADMAP.md` (M3), Regeln aus `CLAUDE.md` (Abschnitt 0, 3, 4, 5, 8).
 > Mit Orhan wird Deutsch gesprochen; Code, Bezeichner, Kommentare und Commit-Messages sind Englisch.
 
@@ -81,7 +81,7 @@ Das Alpha-Inventar (`UAshfallInventoryComponent`, Interaktion, Widget) wird zu e
 
 **Hinweis B1:** Der alte Alpha-Code der Interaktionskomponente (`F`, Kniebeuge, Bodenliste) hängt nicht am Framework-Character und läuft auf Clients noch mit lokalem Verschieben. Das wird in B3 auf Server-RPCs umgestellt. Die Bodenliste ist bis dahin ein lokales Anzeige-Raster (`bLocalView`).
 
-## 6. M3c – Interaktion und Loot-Container (gebaut, Abnahme offen)
+## 6. M3c – Interaktion und Loot-Container (gebaut, von Orhan abgenommen)
 
 `IAshfallInteractable` (aus M2) für Pickups und Container. Loot-Container mit **Server-Lock** (immer nur ein Spieler gleichzeitig), Loot-Tabellen, Tod-Tasche.
 
@@ -92,10 +92,14 @@ Das Alpha-Inventar (`UAshfallInventoryComponent`, Interaktion, Widget) wird zu e
 - Fenster: Ziehen zwischen den Rastern, Doppelklick auf ein Loot-Item = nehmen, Rechtsklick "Nehmen" / "Hineinlegen", Knopf "Alles nehmen".
 - `UAshfallLootTable` (`DA_LootTable_*`): gewichtete Einträge (Item, Gewicht, Menge von/bis, "nichts" möglich), `MinRolls`/`MaxRolls`. Der Server würfelt einmal beim Spielstart, das Ergebnis ist der Inhalt. **Abweichung:** Einträge nennen Items direkt, "nach `ItemTags`" folgt, wenn es mehr Items gibt.
 - **Tod-Tasche:** Stirbt ein Spieler (Gesundheit 0), legt der Server eine Tasche (10×10, `bDeathBag`) mit allem ab: Beutel, Ausrüstung, Waffenslots. Was nicht passt, liegt daneben. Ist die Tasche leer und frei, verschwindet sie. (Der echte Tod-/Downed-Ablauf kommt in M4.)
-- Level: `Tools/Scripts/Make-LootContainers.py` legt `DA_LootTable_Warehouse` an und stellt 3 Kisten in `L_Test_Warehouse`. Der alte M2-Testschalter bleibt vorerst (wird am Ende von M3 mit dem Alpha-Code entfernt).
+- Level: `Tools/Scripts/Make-LootContainers.py` legt `DA_LootTable_Warehouse` an und stellt 3 Kisten in `L_Test_Warehouse`. Der alte M2-Testschalter ist entfernt.
 - Von Claude mit Host und Client geprüft: Panel öffnet, Doppelklick nimmt, zweiter Spieler sieht "(wird gerade durchsucht)" und kann nicht öffnen, nach `Tab` des ersten öffnet er, Tod-Tasche mit Inhalt (beim Client repliziert), "Alles nehmen", Hineinziehen auf eine Zelle, Sperre fällt beim Tod des Öffnenden. Logs ohne Fehler.
 
-**Offen:** "Beutel voll" nur im Log, Kisten sind Standardwürfel (echte Meshes später), Abstand-Freigabe nur per Test mit Tod geprüft (Bewegung ist bei offenem Fenster gesperrt), 3–4-Spieler-Test.
+**Aufräumen (erledigt):** Alpha-Klassen `UAshfallInventoryWidget`, `UAshfallInteractionComponent`, `UAshfallPromptWidget`, der Alpha-Selbsttest `-AshfallTestInventory` und der M2-Testactor `AshfallInteractableTestActor` sind gelöscht. `UAshfallLootComponent` bleibt, weil die Alpha-Gegner sie noch nutzen (geht in M4 weg, wenn Gegner eine Tod-Tasche fallen lassen). Der Alpha-Pawn `BP_PlayerCharacter_Test` (nur alte Warehouse-Karte) verliert dadurch seine Interaktionskomponente.
+
+**Hinweis "Bag full":** Passt etwas nicht in den Beutel (Aufheben, aus Container nehmen, in Container legen), schickt der Server `Client_ShowNotice`; die Meldung steht 2,5 s unter dem Fadenkreuz ("Bag full" / "Container full"). Gebaut, kompiliert, im Log fehlerfrei; die Anzeige selbst habe ich nicht per Maus-Zielen gesehen, bitte beim Testen beachten.
+
+**Offen:** Kisten sind Standardwürfel (echte Meshes später), Abstand-Freigabe nur per Test mit Tod geprüft (Bewegung ist bei offenem Fenster gesperrt), 3–4-Spieler-Test.
 
 ## 7. PIE-Abnahme M3.0 (für Orhan)
 
@@ -108,6 +112,7 @@ Das Alpha-Inventar (`UAshfallInventoryComponent`, Interaktion, Widget) wird zu e
 
 - [x] M3.0: Datenmodell, 17 Items importiert, Schaufenster-Level
 - [x] M3a: Vitals repliziert, Moodles, Item-Effekte wirken serverseitig (2-Spieler-PIE-Test durch Orhan bestanden, 2026-12-10)
-- [x] M3b: Inventar repliziert, Tragelast, UI (gebaut und von Claude geprüft, Abnahme durch Orhan offen)
-- [x] M3c: Loot-Container mit Server-Lock, Pickups repliziert (gebaut und von Claude geprüft, Abnahme durch Orhan offen)
-- [ ] 2-Spieler- und 3–4-Spieler-PIE-Test, Testprotokoll aktualisiert
+- [x] M3b: Inventar repliziert, Tragelast, UI (gebaut, von Claude geprüft und von Orhan abgenommen)
+- [x] M3c: Loot-Container mit Server-Lock, Pickups repliziert (gebaut, von Claude geprüft und von Orhan abgenommen)
+- [x] Alpha-Code entfernt (Interaktionskomponente, altes Inventar-Widget, alter Prompt, M2-Testactor)
+- [ ] 3–4-Spieler-PIE-Test (2-Spieler-Test ist durch Orhan bestanden), Testprotokoll aktualisiert

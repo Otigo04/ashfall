@@ -267,6 +267,27 @@ void AAshfallPlayerController::Client_CloseLoot_Implementation()
 	}
 }
 
+void AAshfallPlayerController::Client_ShowNotice_Implementation(const FText& Text)
+{
+	Notice = Text;
+	NoticeUntil = GetWorld() ? GetWorld()->GetTimeSeconds() + NoticeSeconds : 0.0;
+}
+
+void AAshfallPlayerController::SendNotice(const AActor* ForActor, const FText& Text)
+{
+	const APawn* Pawn = Cast<APawn>(ForActor);
+	if (AAshfallPlayerController* Controller = Pawn ? Cast<AAshfallPlayerController>(Pawn->GetController()) : nullptr)
+	{
+		Controller->Client_ShowNotice(Text);
+	}
+}
+
+FText AAshfallPlayerController::GetNotice() const
+{
+	const UWorld* World = GetWorld();
+	return (World && World->GetTimeSeconds() < NoticeUntil) ? Notice : FText::GetEmpty();
+}
+
 void AAshfallPlayerController::Server_ReleaseLoot_Implementation(AAshfallLootContainer* Container)
 {
 	const APlayerState* Mine = GetPlayerState<APlayerState>();

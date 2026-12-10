@@ -46,9 +46,9 @@ Source/
     ├── Save/         [später] USurvivalSaveGame
     ├── Net/          [später] Session-Subsystem (Steam Create/Find/Join)
     ├── World/        [später] Zeit/Wetter, WP-Helfer, Spawn-Manager
-    ├── Interaction/  [M2+] Interact-Interface, Trace, Prompt-Daten
+    ├── Interaction/  [entfällt] Interact-Interface liegt in Player/AshfallInteractable.h
     ├── UI/           [M1 leer] nur ViewModels/Widget-Basisklassen, KEINE Gameplay-Logik
-    └── _Dev/         temporäre Dev-Actors (AshfallInteractableTestActor, Platzhalter für M3c)
+    └── _Dev/         [entfällt] temporäre Dev-Actors (M2-Testactor in M3 gelöscht)
 ```
 Regeln: Neue Klasse in den Ordner des besitzenden Systems. Kein `Misc/`, `Utils/`, `Common/` (Kleines Gemeinsames -> `Core/`). Dateiname = Klassenname ohne Präfixbuchstabe (`UInventoryComponent` -> `InventoryComponent.h`); Structs/Enums eines Systems in `<System>Types.h`. `IInteractable` -> `Interaction/Interactable.h`. Keine Assets/Binärdateien in `Source/`. Leere Ordner erhalten `.gitkeep` (beim Füllen löschen).
 
