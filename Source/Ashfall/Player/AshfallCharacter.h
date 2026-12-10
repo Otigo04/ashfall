@@ -5,6 +5,8 @@
 #include "AshfallCharacter.generated.h"
 
 class AAshfallPlayerState;
+class UAshfallHealthComponent;
+class UAshfallSurvivalStatsComponent;
 class UAshfallShoulderViewComponent;
 class USpotLightComponent;
 
@@ -69,6 +71,13 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<USpotLightComponent> Flashlight;
+
+	/** Health (shared with weapons and enemies). Hunger, thirst and stamina live in SurvivalStats. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
+	TObjectPtr<UAshfallHealthComponent> Health;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
+	TObjectPtr<UAshfallSurvivalStatsComponent> SurvivalStats;
 
 	// ---- Tuning: movement ----
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ashfall|Movement", meta = (ClampMin = "0"))
@@ -172,6 +181,7 @@ private:
 	void ApplyFlashlightState();
 	void ApplyFlashlightTuning();
 	void ApplySpeed(bool bSprint);
+	UFUNCTION() void HandleExhaustedChanged();
 
 	void StartLocalTimers();
 	void StopLocalTimers();

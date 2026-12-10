@@ -1,6 +1,6 @@
 # M3 – Items, Vitals, Inventar, Interaktion
 
-> **Status:** in Arbeit · M3.0 (Item-Datenmodell) gebaut, M3a–M3c offen · **Größe:** L · **Hängt ab von:** M2 (erledigt) · **Nächster Meilenstein:** M4 – Kampf und Lärm-Events
+> **Status:** in Arbeit · M3.0 (Item-Datenmodell) und M3a (Vitals) gebaut, M3b–M3c offen · **Größe:** L · **Hängt ab von:** M2 (erledigt) · **Nächster Meilenstein:** M4 – Kampf und Lärm-Events
 > **Quelle:** `docs/ROADMAP.md` (M3), Regeln aus `CLAUDE.md` (Abschnitt 0, 3, 4, 5, 8).
 > Mit Orhan wird Deutsch gesprochen; Code, Bezeichner, Kommentare und Commit-Messages sind Englisch.
 
@@ -44,9 +44,22 @@ Eine Survival-Schleife im Koop: Der Spieler hat Vitalwerte, trägt Items in eine
 - Das Öffnen von Deckeln (Animation aus den `.blend`-Daten) ist noch nicht gebaut, die Daten liegen im Item.
 - Die Zahlen (Gewicht, Effekte, Werte) sind Startwerte zum Balancing.
 
-## 4. M3a – Vitals (offen)
+## 4. M3a – Vitals (gebaut, PIE-Test durch Orhan offen)
 
-`USurvivalStatsComponent` am PlayerState oder Character (Entscheidung im Plan), repliziert: Health, Stamina, Hunger, Durst. Server verändert, Clients lesen per `OnRep`. Moodle-Schwellen als Data Asset, lokale UI zeigt nur Moodles. Items mit `Effects` wirken hier (Server-Funktion `ApplyItemEffects`). Stamina-Kosten für Sprint (aus M2 offene Grenze: saubere Prediction).
+**Umsetzung (2026-12-10):**
+- `UAshfallSurvivalStatsComponent` (`Source/Ashfall/Survival/`) am Character: Hunger, Durst, Ausdauer. Gesundheit bleibt in `UAshfallHealthComponent` (jetzt ebenfalls am Character). Namensabweichung zu `USurvivalStatsComponent` in CLAUDE.md ist gewollt (Projekt-Präfix).
+- Nur der Server ändert Werte, per Timer (`VitalsTickSeconds`, kein Tick). Replikation nur an den Besitzer (`COND_OwnerOnly`), `OnRep_Vitals` / `OnRep_Exhausted`.
+- Hunger/Durst steigen mit der Zeit (Standard: Hunger 120 min, Durst 75 min bis 100). Bei 100 gibt es Schaden pro Sekunde. Ab Schweregrad 0,6 regeneriert Ausdauer langsamer.
+- Ausdauer: Sprint kostet nur bei Bewegung. Leer = erschöpft, erst ab 25 % wieder Sprint. Der Server entscheidet, der Client folgt per Replikation.
+- Alle Zahlen und die Moodle-Stufen stehen in `UAshfallVitalsSettings` (Projekteinstellungen > Game > Ashfall Vitals, Defaults im Konstruktor, Config in `DefaultGame.ini`). Welt-Rate: `AAshfallGameState::SurvivalRateMultiplier` (Standard 1, später aus dem Schwierigkeitsgrad).
+- HUD: `UAshfallMoodleWidget` unten links, nur Text-Kacheln mit farbigem Streifen, **keine Zahlen**. Icons (`Icon` in der Stufe) sind vorbereitet, aber noch nicht gezeichnet.
+- `ApplyItemEffects(Item)` (Server) setzt die `Effects` der Items um.
+- Debug (nur Server, nicht Shipping): `Ashfall.DebugSetVital <Name|Index> <Health|Hunger|Thirst|Stamina> <Wert>`, `Ashfall.DebugUseItem <Name|Index> <Itemname>`. Das Debug-Overlay (`Ashfall.DebugOverlay`) zeigt dem Besitzer die Rohwerte über dem Kopf.
+
+**Bekannte Grenzen:**
+- Sprint-Prediction: Läuft die Ausdauer leer, sprintet der Client noch bis der Server-Zustand ankommt (ca. ein Ping) und wird dann korrigiert. Sauber löst das ein Saved-Move-Flag im Movement-Component (später, falls es stört).
+- Gesundheit 0 hat noch keine Folge (Tod/Downed/Respawn kommen in M4).
+- Wärme, Nässe, Verletzungen sind nicht in M3a (siehe `LORE_AND_GDD.md`), das Modell ist erweiterbar (`EAshfallItemStat`, Moodle-Stufen pro Wert).
 
 ## 5. M3b – Inventar (offen)
 
@@ -66,7 +79,7 @@ Server-autoritatives Rasterinventar (Alpha-Code als Vorlage, nicht replizierbar)
 ## 8. Definition of Done (gesamt M3)
 
 - [x] M3.0: Datenmodell, 17 Items importiert, Schaufenster-Level
-- [ ] M3a: Vitals repliziert, Moodles, Item-Effekte wirken serverseitig
+- [x] M3a: Vitals repliziert, Moodles, Item-Effekte wirken serverseitig (gebaut, von Claude per Screenshot geprüft; offizieller 2-Spieler-Test durch Orhan offen)
 - [ ] M3b: Inventar repliziert, Tragelast, UI
 - [ ] M3c: Loot-Container mit Server-Lock, Pickups repliziert
 - [ ] 2-Spieler- und 3–4-Spieler-PIE-Test, Testprotokoll aktualisiert

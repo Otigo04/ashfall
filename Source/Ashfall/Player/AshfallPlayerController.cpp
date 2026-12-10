@@ -12,6 +12,7 @@
 #include "Player/AshfallCharacter.h"
 #include "Player/AshfallInteractable.h"
 #include "Player/AshfallPlayerState.h"
+#include "Survival/AshfallSurvivalStatsComponent.h"
 
 #if !UE_BUILD_SHIPPING
 #include "DrawDebugHelpers.h"
@@ -297,7 +298,14 @@ void AAshfallPlayerController::DrawDebugOverlay()
 			PS ? *UEnum::GetDisplayValueAsText(PS->GetLifeState()).ToString() : TEXT("-"),
 			Other->IsFlashlightOn() ? TEXT("on") : TEXT("off"));
 		const FColor Color = Other->IsLocallyControlled() ? FColor::Green : FColor::White;
-		DrawDebugString(World, Other->GetActorLocation() + FVector(0.f, 0.f, 130.f), Text, nullptr, Color, 0.25f, true, 1.f);
+		// raw vitals: only the owner has them. The HUD never shows numbers, this overlay is for testing.
+		FString VitalsText;
+		if (const UAshfallSurvivalStatsComponent* Stats = Other->IsLocallyControlled() ? Other->FindComponentByClass<UAshfallSurvivalStatsComponent>() : nullptr)
+		{
+			VitalsText = FString::Printf(TEXT("\nhunger %.0f thirst %.0f stamina %.0f%s"), Stats->GetHunger(), Stats->GetThirst(),
+				Stats->GetStamina(), Stats->IsExhausted() ? TEXT(" EXHAUSTED") : TEXT(""));
+		}
+		DrawDebugString(World, Other->GetActorLocation() + FVector(0.f, 0.f, 130.f), Text + VitalsText, nullptr, Color, 0.25f, true, 1.f);
 	}
 }
 #endif

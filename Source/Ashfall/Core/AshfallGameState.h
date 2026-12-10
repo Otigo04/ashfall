@@ -34,6 +34,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Ashfall|World")
 	int32 GetSharedQuestStage() const { return SharedQuestStage; }
 
+	/** World rate for hunger, thirst and stamina. 1 = normal. The host will set it from the difficulty preset. */
+	UFUNCTION(BlueprintPure, Category = "Ashfall|World")
+	float GetSurvivalRateMultiplier() const { return SurvivalRateMultiplier; }
+
 	/** Server only. */
 	UFUNCTION(BlueprintCallable, Category = "Ashfall|World")
 	void SetWeatherState(FGameplayTag NewWeather);
@@ -66,6 +70,10 @@ protected:
 	/** Used when the server starts; empty falls back to Weather.Overcast. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ashfall|Tuning")
 	FGameplayTag DefaultWeatherState;
+
+	/** Scales how fast hunger and thirst rise (a world setting; difficulty presets come later). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Replicated, Category = "Ashfall|Tuning", meta = (ClampMin = "0"))
+	float SurvivalRateMultiplier = 1.f;
 
 	UPROPERTY(ReplicatedUsing = OnRep_TimeOfDay)
 	float TimeOfDayHours = 14.f;

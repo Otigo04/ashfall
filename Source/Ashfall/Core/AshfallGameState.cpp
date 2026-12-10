@@ -15,6 +15,7 @@ void AAshfallGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Ou
 	DOREPLIFETIME(AAshfallGameState, TimeOfDayHours);
 	DOREPLIFETIME(AAshfallGameState, WeatherState);
 	DOREPLIFETIME(AAshfallGameState, SharedQuestStage);
+	DOREPLIFETIME(AAshfallGameState, SurvivalRateMultiplier);
 }
 
 void AAshfallGameState::BeginPlay()

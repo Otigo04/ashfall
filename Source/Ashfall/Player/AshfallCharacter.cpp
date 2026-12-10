@@ -10,10 +10,12 @@
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "Net/UnrealNetwork.h"
+#include "Combat/AshfallHealthComponent.h"
 #include "Player/AshfallInteractable.h"
 #include "Player/AshfallMovementComponent.h"
 #include "Player/AshfallPlayerState.h"
 #include "Player/AshfallShoulderViewComponent.h"
+#include "Survival/AshfallSurvivalStatsComponent.h"
 #include "TimerManager.h"
 
 AAshfallCharacter::AAshfallCharacter(const FObjectInitializer& ObjectInitializer)
@@ -39,6 +41,9 @@ AAshfallCharacter::AAshfallCharacter(const FObjectInitializer& ObjectInitializer
 
 	ShoulderView = CreateDefaultSubobject<UAshfallShoulderViewComponent>(TEXT("ShoulderView"));
 
+	Health = CreateDefaultSubobject<UAshfallHealthComponent>(TEXT("Health"));
+	SurvivalStats = CreateDefaultSubobject<UAshfallSurvivalStatsComponent>(TEXT("SurvivalStats"));
+
 	Flashlight = CreateDefaultSubobject<USpotLightComponent>(TEXT("Flashlight"));
 	Flashlight->SetupAttachment(GetRootComponent());
 	Flashlight->SetVisibility(false);
@@ -61,6 +66,11 @@ void AAshfallCharacter::BeginPlay()
 	ApplyFlashlightTuning();
 	ApplyFlashlightState();
 	ApplySpeed(false);
+	if (SurvivalStats)
+	{
+		// the server drops sprint when stamina runs dry; the owner follows through replication
+		SurvivalStats->OnExhaustedChanged.AddUniqueDynamic(this, &AAshfallCharacter::HandleExhaustedChanged);
+	}
 	RebuildHeadBones();
 	if (USkeletalMeshComponent* MeshComponent = GetMesh())
 	{
@@ -116,11 +126,19 @@ void AAshfallCharacter::UnPossessed()
 
 void AAshfallCharacter::SetSprintInput(bool bWantsSprint)
 {
-	// M2: simple variant. The client switches at once (no wait), the server is told by RPC.
-	// A saved-move flag in the movement component is the clean solution and comes with stamina (M3a).
+	// Simple variant: the client switches at once (no wait), the server is told by RPC and decides by stamina.
+	// Known limit: when stamina runs dry the client keeps sprinting until the server's state arrives (one ping),
+	// then it is corrected. A saved-move flag in the movement component would remove that, see M3 doc.
 	bSprintRequested = bWantsSprint;
 	ApplySpeed(bWantsSprint);
-	if (!HasAuthority())
+	if (HasAuthority())
+	{
+		if (SurvivalStats)
+		{
+			SurvivalStats->SetSprintWanted(bWantsSprint);
+		}
+	}
+	else
 	{
 		Server_SetSprinting(bWantsSprint);
 	}
@@ -134,14 +152,26 @@ void AAshfallCharacter::Server_SetSprinting_Implementation(bool bSprint)
 		UE_LOG(LogAshfall, Warning, TEXT("Server: '%s' tried to sprint while not alive."), *PS->GetPlayerName());
 		return;
 	}
+	bSprintRequested = bSprint;
+	if (SurvivalStats)
+	{
+		SurvivalStats->SetSprintWanted(bSprint);
+	}
 	ApplySpeed(bSprint);
+}
+
+void AAshfallCharacter::HandleExhaustedChanged()
+{
+	// Dry: walk. Recovered while the key is still held: sprint again.
+	ApplySpeed(bSprintRequested);
 }
 
 void AAshfallCharacter::ApplySpeed(bool bSprint)
 {
 	if (UCharacterMovementComponent* Movement = GetCharacterMovement())
 	{
-		Movement->MaxWalkSpeed = bSprint ? SprintSpeed : WalkSpeed;
+		const bool bAllowed = bSprint && (!SurvivalStats || SurvivalStats->CanSprint());
+		Movement->MaxWalkSpeed = bAllowed ? SprintSpeed : WalkSpeed;
 		Movement->JumpZVelocity = JumpVelocity;
 	}
 }
@@ -207,6 +237,10 @@ void AAshfallCharacter::ApplyFlashlightTuning()
 
 void AAshfallCharacter::StartLocalTimers()
 {
+	if (SurvivalStats)
+	{
+		SurvivalStats->StartLocalHUD();
+	}
 	if (!GetWorldTimerManager().IsTimerActive(InteractionTimer))
 	{
 		GetWorldTimerManager().SetTimer(InteractionTimer, this, &AAshfallCharacter::UpdateInteractionFocus,
@@ -216,6 +250,10 @@ void AAshfallCharacter::StartLocalTimers()
 
 void AAshfallCharacter::StopLocalTimers()
 {
+	if (SurvivalStats)
+	{
+		SurvivalStats->StopLocalHUD();
+	}
 	GetWorldTimerManager().ClearTimer(InteractionTimer);
 }
 
