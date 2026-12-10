@@ -238,3 +238,90 @@ def mrevolve_hollow(name, org, prof_out, prof_in, zc_cm, mat, sides=12):
             j = (i + 1) % sides
             bm.faces.new((ro[k][i], ro[k][j], ri[k][j], ri[k][i]))
     return finish(name, bm, mat)
+
+
+# ---------------------------------------------------------------------------
+# Centimetre helpers (props, melee weapons): X = long axis, Z = up/edge, Y = width. Origin = (0, 0, 0).
+# ---------------------------------------------------------------------------
+from mathutils import Matrix
+
+
+def cprism(name, pts_cm, width_cm, mat, bevel=0.0, yoff_cm=0.0):
+    """Side-profile polygon in the XZ plane (cm), extruded along Y and centred."""
+    w = width_cm * 0.01
+    bm = bmesh.new()
+    vs = [bm.verts.new((x * 0.01, -w / 2 + yoff_cm * 0.01, z * 0.01)) for x, z in pts_cm]
+    f = bm.faces.new(vs)
+    r = bmesh.ops.extrude_face_region(bm, geom=[f])
+    nv = [e for e in r["geom"] if isinstance(e, bmesh.types.BMVert)]
+    bmesh.ops.translate(bm, vec=(0, w, 0), verts=nv)
+    bmesh.ops.triangulate(bm, faces=[x for x in bm.faces if len(x.verts) > 4])
+    return finish(name, bm, mat, bevel)
+
+
+def cstrip(name, center_cm, th_cm, width_cm, mat, bevel=0.0):
+    """Thick polyline in the XZ plane (cm) extruded along Y: curved claws, hooks, rims."""
+    n = len(center_cm)
+    left, right = [], []
+    for i, (x, z) in enumerate(center_cm):
+        a, b = center_cm[max(i - 1, 0)], center_cm[min(i + 1, n - 1)]
+        tx, tz = b[0] - a[0], b[1] - a[1]
+        ln = math.hypot(tx, tz) or 1.0
+        nx, nz = -tz / ln, tx / ln
+        left.append((x + nx * th_cm / 2, z + nz * th_cm / 2))
+        right.append((x - nx * th_cm / 2, z - nz * th_cm / 2))
+    return cprism(name, left + right[::-1], width_cm, mat, bevel)
+
+
+def cloft(name, stations, mat, chamfer=0.38):
+    """Chamfered-rectangle rings along X. stations = [(x, half_y, half_z[, centre_y, centre_z]), ...] in cm."""
+    bm = bmesh.new()
+    rings = []
+    for st in stations:
+        x, hy, hz = st[0], st[1], st[2]
+        cy, cz = (st[3], st[4]) if len(st) > 3 else (0.0, 0.0)
+        c = chamfer * min(hy, hz)
+        pts = [(-hy + c, -hz), (hy - c, -hz), (hy, -hz + c), (hy, hz - c),
+               (hy - c, hz), (-hy + c, hz), (-hy, hz - c), (-hy, -hz + c)]
+        rings.append([bm.verts.new((x * 0.01, (cy + py) * 0.01, (cz + pz) * 0.01)) for py, pz in pts])
+    for a, b in zip(rings, rings[1:]):
+        for i in range(8):
+            j = (i + 1) % 8
+            bm.faces.new((a[i], a[j], b[j], b[i]))
+    bm.faces.new(rings[0][::-1])
+    bm.faces.new(rings[-1])
+    return finish(name, bm, mat)
+
+
+def ccyl(name, axis, center_cm, r_cm, len_cm, mat, sides=12):
+    """Cylinder along axis 'x' | 'y' | 'z' (cm)."""
+    bm = bmesh.new()
+    r, h = r_cm * 0.01, len_cm * 0.01
+    cx, cy, cz = [c * 0.01 for c in center_cm]
+    a_ring, b_ring = [], []
+    for i in range(sides):
+        a = 2 * math.pi * i / sides
+        c, s = math.cos(a) * r, math.sin(a) * r
+        if axis == "x":
+            pa, pb = (cx - h / 2, cy + c, cz + s), (cx + h / 2, cy + c, cz + s)
+        elif axis == "y":
+            pa, pb = (cx + c, cy - h / 2, cz + s), (cx + c, cy + h / 2, cz + s)
+        else:
+            pa, pb = (cx + c, cy + s, cz - h / 2), (cx + c, cy + s, cz + h / 2)
+        a_ring.append(bm.verts.new(pa)); b_ring.append(bm.verts.new(pb))
+    for i in range(sides):
+        j = (i + 1) % sides
+        bm.faces.new((a_ring[i], a_ring[j], b_ring[j], b_ring[i]))
+    bm.faces.new(a_ring[::-1])
+    bm.faces.new(b_ring)
+    return finish(name, bm, mat)
+
+
+def place(obj, loc_cm=(0, 0, 0), rot_deg=(0, 0, 0)):
+    """Bake a rotation (M = Rx*Ry*Rz) and translation (cm) into the mesh data."""
+    rx, ry, rz = [math.radians(a) for a in rot_deg]
+    m = (Matrix.Translation([c * 0.01 for c in loc_cm]) @ Matrix.Rotation(rx, 4, "X")
+         @ Matrix.Rotation(ry, 4, "Y") @ Matrix.Rotation(rz, 4, "Z"))
+    obj.data.transform(m)
+    obj.data.update()
+    return obj
