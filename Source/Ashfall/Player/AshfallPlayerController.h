@@ -11,6 +11,8 @@ class UUserWidget;
 class AAshfallLootContainer;
 class UAshfallInventoryScreen;
 class UAshfallAimPromptWidget;
+class UAshfallCombatHudWidget;
+class UAshfallFirearmComponent;
 struct FInputActionValue;
 
 /**
@@ -131,6 +133,16 @@ private:
 	void OnSprintCompleted();
 	void OnInteract();
 	void OnFlashlight();
+	/** Drawn weapon of the local character, or null. */
+	UAshfallFirearmComponent* GetFirearm() const;
+	void OnFirePressed();
+	void OnFireReleased();
+	void OnAimPressed();
+	void OnAimReleased();
+	void OnReloadPressed();
+	void OnWieldPistol();
+	void OnWieldBack();
+	void OnHolster();
 
 	AAshfallCharacter* GetAshfallCharacter() const;
 
@@ -140,6 +152,7 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UAshfallInventoryScreen> InventoryScreen;
 	TWeakObjectPtr<AAshfallLootContainer> OpenContainer;
 	UPROPERTY(Transient) TObjectPtr<UAshfallAimPromptWidget> PromptWidget;
+	UPROPERTY(Transient) TObjectPtr<UAshfallCombatHudWidget> CombatHud;
 	FText Notice;
 	double NoticeUntil = 0.0;
 

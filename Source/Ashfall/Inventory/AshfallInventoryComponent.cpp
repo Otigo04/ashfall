@@ -607,6 +607,18 @@ const FAshfallItemStack& UAshfallInventoryComponent::GetEquipped(EAshfallEquipSl
 	return Equipment.IsValidIndex(Index) && Equipment[Index].IsValid() ? Equipment[Index] : None;
 }
 
+bool UAshfallInventoryComponent::SetEquippedLoaded(EAshfallEquipSlot Slot, int32 Loaded)
+{
+	const int32 SlotIndex = static_cast<int32>(Slot);
+	if (!CanChange() || !Equipment.IsValidIndex(SlotIndex) || !Equipment[SlotIndex].IsValid())
+	{
+		return false;
+	}
+	Equipment[SlotIndex].Loaded = FMath::Max(0, Loaded);
+	Changed();
+	return true;
+}
+
 bool UAshfallInventoryComponent::HasEquippedTag(const FGameplayTag& Tag) const
 {
 	for (const FAshfallItemStack& Stack : Equipment)

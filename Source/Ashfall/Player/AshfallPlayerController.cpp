@@ -20,6 +20,8 @@
 #include "Inventory/AshfallLootContainer.h"
 #include "UI/AshfallInventoryScreen.h"
 #include "UI/AshfallAimPromptWidget.h"
+#include "UI/AshfallCombatHudWidget.h"
+#include "Combat/AshfallFirearmComponent.h"
 
 #if !UE_BUILD_SHIPPING
 #include "DrawDebugHelpers.h"
@@ -107,6 +109,12 @@ void AAshfallPlayerController::BeginPlay()
 		PromptWidget->SetVisibility(ESlateVisibility::HitTestInvisible);
 		PromptWidget->AddToViewport(15);
 	}
+	CombatHud = CreateWidget<UAshfallCombatHudWidget>(this, UAshfallCombatHudWidget::StaticClass());
+	if (CombatHud)
+	{
+		CombatHud->SetVisibility(ESlateVisibility::HitTestInvisible);
+		CombatHud->AddToViewport(14);
+	}
 	if (HUDWidgetClass)
 	{
 		HUDWidget = CreateWidget<UUserWidget>(this, HUDWidgetClass);
@@ -135,6 +143,11 @@ void AAshfallPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	{
 		PromptWidget->RemoveFromParent();
 		PromptWidget = nullptr;
+	}
+	if (CombatHud)
+	{
+		CombatHud->RemoveFromParent();
+		CombatHud = nullptr;
 	}
 	Super::EndPlay(EndPlayReason);
 }
@@ -198,6 +211,92 @@ void AAshfallPlayerController::SetupInputComponent()
 	FInputKeyBinding TabBinding(FInputChord(EKeys::Tab), IE_Pressed);
 	TabBinding.KeyDelegate.BindDelegate(this, &AAshfallPlayerController::ToggleInventory);
 	Input->KeyBindings.Add(TabBinding);
+
+	// weapon keys: plain key bindings like Tab. 1 pistol, 2 long gun, H holster, R reload, left mouse fire, right mouse aim
+	auto BindKeyTo = [Input, this](const FKey& Key, EInputEvent Event, void (AAshfallPlayerController::*Handler)())
+	{
+		FInputKeyBinding Binding(FInputChord(Key), Event);
+		Binding.KeyDelegate.BindDelegate(this, Handler);
+		Input->KeyBindings.Add(Binding);
+	};
+	BindKeyTo(EKeys::LeftMouseButton, IE_Pressed, &AAshfallPlayerController::OnFirePressed);
+	BindKeyTo(EKeys::LeftMouseButton, IE_Released, &AAshfallPlayerController::OnFireReleased);
+	BindKeyTo(EKeys::RightMouseButton, IE_Pressed, &AAshfallPlayerController::OnAimPressed);
+	BindKeyTo(EKeys::RightMouseButton, IE_Released, &AAshfallPlayerController::OnAimReleased);
+	BindKeyTo(EKeys::R, IE_Pressed, &AAshfallPlayerController::OnReloadPressed);
+	BindKeyTo(EKeys::One, IE_Pressed, &AAshfallPlayerController::OnWieldPistol);
+	BindKeyTo(EKeys::Two, IE_Pressed, &AAshfallPlayerController::OnWieldBack);
+	BindKeyTo(EKeys::H, IE_Pressed, &AAshfallPlayerController::OnHolster);
+}
+
+UAshfallFirearmComponent* AAshfallPlayerController::GetFirearm() const
+{
+	const AAshfallCharacter* Body = GetAshfallCharacter();
+	return Body ? Body->FindComponentByClass<UAshfallFirearmComponent>() : nullptr;
+}
+
+void AAshfallPlayerController::OnFirePressed()
+{
+	if (UAshfallFirearmComponent* Firearm = GetFirearm(); Firearm && !InventoryScreen)
+	{
+		Firearm->PressFire();
+	}
+}
+
+void AAshfallPlayerController::OnFireReleased()
+{
+	if (UAshfallFirearmComponent* Firearm = GetFirearm())
+	{
+		Firearm->ReleaseFire();
+	}
+}
+
+void AAshfallPlayerController::OnAimPressed()
+{
+	if (UAshfallFirearmComponent* Firearm = GetFirearm(); Firearm && !InventoryScreen)
+	{
+		Firearm->SetAimHeld(true);
+	}
+}
+
+void AAshfallPlayerController::OnAimReleased()
+{
+	if (UAshfallFirearmComponent* Firearm = GetFirearm())
+	{
+		Firearm->SetAimHeld(false);
+	}
+}
+
+void AAshfallPlayerController::OnReloadPressed()
+{
+	if (UAshfallFirearmComponent* Firearm = GetFirearm(); Firearm && !InventoryScreen)
+	{
+		Firearm->RequestReload();
+	}
+}
+
+void AAshfallPlayerController::OnWieldPistol()
+{
+	if (UAshfallFirearmComponent* Firearm = GetFirearm(); Firearm && !InventoryScreen)
+	{
+		Firearm->ToggleWield(EAshfallEquipSlot::Pistol);
+	}
+}
+
+void AAshfallPlayerController::OnWieldBack()
+{
+	if (UAshfallFirearmComponent* Firearm = GetFirearm(); Firearm && !InventoryScreen)
+	{
+		Firearm->ToggleWield(EAshfallEquipSlot::Back);
+	}
+}
+
+void AAshfallPlayerController::OnHolster()
+{
+	if (UAshfallFirearmComponent* Firearm = GetFirearm(); Firearm && !InventoryScreen)
+	{
+		Firearm->Holster();
+	}
 }
 
 void AAshfallPlayerController::ToggleInventory()

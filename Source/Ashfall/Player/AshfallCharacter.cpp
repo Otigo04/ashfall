@@ -10,6 +10,7 @@
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "Net/UnrealNetwork.h"
+#include "Combat/AshfallFirearmComponent.h"
 #include "Combat/AshfallHealthComponent.h"
 #include "Inventory/AshfallInventoryComponent.h"
 #include "Inventory/AshfallLootContainer.h"
@@ -47,6 +48,7 @@ AAshfallCharacter::AAshfallCharacter(const FObjectInitializer& ObjectInitializer
 
 	Health = CreateDefaultSubobject<UAshfallHealthComponent>(TEXT("Health"));
 	Health->bUsesFriendlyFireRules = true;   // team mates hurt each other for a share of the damage
+	Firearm = CreateDefaultSubobject<UAshfallFirearmComponent>(TEXT("Firearm"));
 	SurvivalStats = CreateDefaultSubobject<UAshfallSurvivalStatsComponent>(TEXT("SurvivalStats"));
 	Inventory = CreateDefaultSubobject<UAshfallInventoryComponent>(TEXT("Inventory"));
 
@@ -220,6 +222,10 @@ void AAshfallCharacter::HandleDeath(const FAshfallDamageInfo& /*Info*/)
 	if (AAshfallPlayerState* PS = GetPlayerState<AAshfallPlayerState>())
 	{
 		PS->SetLifeState(EAshfallLifeState::Dead);   // everybody sees it; the server and clients now treat the player as dead
+	}
+	if (Firearm)
+	{
+		Firearm->ForceHolster();
 	}
 	if (Inventory)
 	{

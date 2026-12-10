@@ -7,6 +7,7 @@
 
 class AAshfallPlayerState;
 class UAshfallHealthComponent;
+class UAshfallFirearmComponent;
 class UAshfallInventoryComponent;
 class UAshfallSurvivalStatsComponent;
 class UAshfallShoulderViewComponent;
@@ -77,6 +78,10 @@ protected:
 	/** Health (shared with weapons and enemies). Hunger, thirst and stamina live in SurvivalStats. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<UAshfallHealthComponent> Health;
+
+	/** Drawn weapon, aiming, firing and reloading; server authoritative. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
+	TObjectPtr<UAshfallFirearmComponent> Firearm;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<UAshfallSurvivalStatsComponent> SurvivalStats;

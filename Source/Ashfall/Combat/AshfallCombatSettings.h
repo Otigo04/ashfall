@@ -20,4 +20,21 @@ public:
 	/** Share of the damage that a player does to a team mate: 0 = none, 1 = full. Only for health components that use the friendly fire rules. */
 	UPROPERTY(Config, EditAnywhere, Category = "Friendly Fire", meta = (ClampMin = "0", ClampMax = "1"))
 	float FriendlyFireScale = 0.5f;
+
+	// ---- Firearms (server rules for every shot)
+	/** A shot flies this far (cm). */
+	UPROPERTY(Config, EditAnywhere, Category = "Firearms", meta = (ClampMin = "100"))
+	float MaxShotRangeCm = 20000.f;
+
+	/** The server refuses a shot whose start (the player's camera) is farther than this from the player's body (cm). Covers the over-the-shoulder camera and lag. */
+	UPROPERTY(Config, EditAnywhere, Category = "Firearms", meta = (ClampMin = "0"))
+	float MaxShotOriginErrorCm = 700.f;
+
+	/** Shots closer together than this share of the weapon's fire interval are refused (allows for network jitter). */
+	UPROPERTY(Config, EditAnywhere, Category = "Firearms", meta = (ClampMin = "0", ClampMax = "1"))
+	float FireIntervalTolerance = 0.85f;
+
+	/** Ground speed (cm/s) at which a weapon's "move spread" is fully added to the shot cone. */
+	UPROPERTY(Config, EditAnywhere, Category = "Firearms", meta = (ClampMin = "1"))
+	float FullMoveSpreadSpeed = 300.f;
 };

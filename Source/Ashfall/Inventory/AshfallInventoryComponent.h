@@ -126,6 +126,8 @@ public:
 	// ---- Equipment (hands and body). One piece per slot, replicated to the owner.
 	const FAshfallItemStack& GetEquipped(EAshfallEquipSlot Slot) const;
 	bool HasEquippedTag(const FGameplayTag& Tag) const;
+	/** Server: sets the rounds in the magazine of the weapon in this slot (a gun fires, is reloaded). */
+	bool SetEquippedLoaded(EAshfallEquipSlot Slot, int32 Loaded);
 	/** Server: moves one piece from the grid into the slot; a piece already there goes back into the grid. */
 	bool Equip(int32 Id, EAshfallEquipSlot Slot);
 	/** Server: moves the slot content into the grid (first free place). False if the grid is full. */
