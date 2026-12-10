@@ -566,7 +566,7 @@ int32 UAshfallInventoryWidget::NativePaint(const FPaintArgs& Args, const FGeomet
 			const FString Name = Stack.Item->DisplayName.ToString();
 			const FString About = Stack.Item->Description.ToString();
 			const FString Facts = FString::Printf(TEXT("%dx%d cells    %.2f kg%s"), Stack.Item->Size.X, Stack.Item->Size.Y,
-				Stack.Item->Weight * Stack.Count, Stack.Item->HealAmount > 0.f ? TEXT("    right click: use") : TEXT(""));
+				Stack.Item->Weight * Stack.Count, Stack.Item->GetEffectAmount(EAshfallItemStat::Health) > 0.f ? TEXT("    right click: use") : TEXT(""));
 			const float Width = FMath::Max3(Measure->Measure(Name, FCoreStyle::GetDefaultFontStyle("Bold", 11)).X,
 				Measure->Measure(About, FCoreStyle::GetDefaultFontStyle("Regular", 9)).X,
 				Measure->Measure(Facts, FCoreStyle::GetDefaultFontStyle("Regular", 9)).X) + 20.f;

@@ -790,11 +790,11 @@ bool UAshfallInteractionComponent::Use(const FAshfallItemRef& From)
 		return From.Slot == INDEX_NONE && MoveToSlot(From, FreeSlot() != INDEX_NONE ? FreeSlot() : 0);
 	}
 	UAshfallHealthComponent* Health = GetOwner()->FindComponentByClass<UAshfallHealthComponent>();
-	if (Stack.Item->HealAmount <= 0.f || !Health || Health->GetHealth() >= Health->MaxHealth)
+	if (Stack.Item->GetEffectAmount(EAshfallItemStat::Health) <= 0.f || !Health || Health->GetHealth() >= Health->MaxHealth)
 	{
 		return false;
 	}
-	Health->Heal(Stack.Item->HealAmount);
+	Health->Heal(Stack.Item->GetEffectAmount(EAshfallItemStat::Health));
 	From.Container->Consume(From.Id, 1);
 	SyncGround();
 	Sound(Stack.Item);

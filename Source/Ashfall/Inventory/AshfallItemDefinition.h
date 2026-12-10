@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Engine/DataAsset.h"
+#include "GameplayTagContainer.h"
 #include "AshfallItemDefinition.generated.h"
 
 class UAshfallWeaponDefinition;
@@ -9,6 +10,42 @@ class USkeletalMesh;
 class USoundBase;
 class UStaticMesh;
 class UTexture2D;
+
+/** Values a consumed item can change. The numbers stay hidden from the player (UI shows moodles). */
+UENUM(BlueprintType)
+enum class EAshfallItemStat : uint8
+{
+	/** Health points. Positive heals. */
+	Health,
+	/** Hunger need: 0 = full, 100 = starving. Negative feeds. */
+	Hunger,
+	/** Thirst need: 0 = quenched, 100 = parched. Negative quenches. */
+	Thirst,
+	/** Stamina points. Positive restores. */
+	Stamina,
+};
+
+/** One change an item makes to one stat when it is used. Example: Hunger -30. */
+USTRUCT(BlueprintType)
+struct ASHFALL_API FAshfallItemEffect
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Effect") EAshfallItemStat Stat = EAshfallItemStat::Health;
+	/** Signed change in the stat's own units, see EAshfallItemStat. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Effect") float Amount = 0.f;
+};
+
+/** A separate piece of an item, such as a lid or cap, that sits on the body at a pivot. */
+USTRUCT(BlueprintType)
+struct ASHFALL_API FAshfallItemPart
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Part") TObjectPtr<UStaticMesh> Mesh;
+	/** Attach point in body space, in cm. The part's own origin is its hinge or thread. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Part") FVector PivotCm = FVector::ZeroVector;
+};
 
 /** Everything about one kind of item. A new item is a new data asset, no code. */
 UCLASS(BlueprintType)
@@ -26,21 +63,43 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Item|Grid", meta = (ClampMin = "1")) int32 MaxStack = 1;
 	/** Kilograms per piece. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Item") float Weight = 0.1f;
+	/** What kind of thing this is, e.g. Item.Consumable.Food. Used for filters, loot tables and recipes. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Item", meta = (Categories = "Item")) FGameplayTagContainer ItemTags;
+	/** Barter value of one piece in trade units (M8). 0 = cannot be sold. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Item|Economy", meta = (ClampMin = "0")) float BaseValue = 0.f;
+
+	/** The item is used up (one piece per use) and applies its Effects. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Item|Use") bool bConsumable = false;
+	/** Seconds the use takes (eating, bandaging). 0 = instant. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Item|Use", meta = (ClampMin = "0", EditCondition = "bConsumable")) float UseTimeSeconds = 0.f;
+	/** What using one piece does. Applied by the server. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Item|Use", meta = (EditCondition = "bConsumable")) TArray<FAshfallItemEffect> Effects;
+
+	/** Wears out with use (tools, weapons). Off for food and materials. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Item|Durability") bool bHasDurability = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Item|Durability", meta = (ClampMin = "1", EditCondition = "bHasDurability")) float MaxDurability = 100.f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Item|Look") TObjectPtr<UTexture2D> Icon;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Item|Look") FLinearColor Tint = FLinearColor(0.09f, 0.1f, 0.11f);
 	/** What lies on the floor. A skeletal mesh wins over a static one. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Item|Look") TObjectPtr<UStaticMesh> WorldMesh;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Item|Look") TObjectPtr<USkeletalMesh> WorldSkeletalMesh;
+	/** Lids and caps that belong on WorldMesh. Opening them later is code, the data stays here. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Item|Look") TArray<FAshfallItemPart> WorldParts;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Item|Look") TObjectPtr<USoundBase> Sound;
 
 	/** Set for firearms: the item can go into a weapon slot. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Item|Use") TObjectPtr<UAshfallWeaponDefinition> Weapon;
 	/** Ammunition: the calibre it is. Firearm: the calibre it takes. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Item|Use") FName Caliber;
-	/** Medical items: health given back by using one. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Item|Use") float HealAmount = 0.f;
+	/** Legacy alpha field. Converted into a Health effect on load, use Effects instead. */
+	UPROPERTY(meta = (DeprecatedProperty, DeprecationMessage = "Use Effects with Stat = Health")) float HealAmount = 0.f;
 
+	virtual void PostLoad() override;
+
+	/** Sum of all effects on one stat. 0 when the item does not touch it. */
+	UFUNCTION(BlueprintPure, Category = "Item") float GetEffectAmount(EAshfallItemStat Stat) const;
+	UFUNCTION(BlueprintPure, Category = "Item") bool HasEffect(EAshfallItemStat Stat) const { return !FMath::IsNearlyZero(GetEffectAmount(Stat)); }
 	UFUNCTION(BlueprintPure, Category = "Item") bool IsWeapon() const { return Weapon != nullptr; }
 	UFUNCTION(BlueprintPure, Category = "Item") bool IsAmmo() const { return !Weapon && !Caliber.IsNone(); }
 };

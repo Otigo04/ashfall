@@ -54,6 +54,21 @@ void AAshfallItemPickup::BuildVisual()
 	// sit the lowest point on the floor
 	const FBoxSphereBounds Bounds = Visual->CalcBounds(FTransform(Lay));
 	Visual->SetRelativeLocation(FVector(-Bounds.Origin.X, -Bounds.Origin.Y, Bounds.BoxExtent.Z - Bounds.Origin.Z + 0.3f));
+
+	// lids and caps ride on the body at their pivot
+	for (const FAshfallItemPart& Part : Stack.Item->WorldParts)
+	{
+		if (!Part.Mesh)
+		{
+			continue;
+		}
+		UStaticMeshComponent* PartMesh = NewObject<UStaticMeshComponent>(this);
+		PartMesh->SetStaticMesh(Part.Mesh);
+		PartMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		PartMesh->SetupAttachment(Visual);
+		PartMesh->SetRelativeLocation(Part.PivotCm);
+		PartMesh->RegisterComponent();
+	}
 }
 
 AAshfallItemPickup* AAshfallItemPickup::SpawnAt(UWorld* World, const FAshfallItemStack& Stack, const FVector& Location, float Yaw)
