@@ -138,3 +138,21 @@ Setup: `L_Test_Warehouse`, 2 Spieler (Listen-Server). Konsole mit `^`, Befehle l
 | 3 | Host: `Ashfall.DebugDamage 1 200` | Spieler 2: "Dead | hp 0" in beiden Fenstern, bleibt stehen; hatte er Items, liegt eine "Dropped bag" da | |
 | 4 | Spieler 2 hatte das Inventar offen (`Tab`), dann Schritt 3 | Inventar schließt sich von selbst | |
 | 5 | Logs durchsuchen | kein `Accessed None`, keine `LogAshfall`-Warnungen | |
+
+## M4b-1 Schusswaffen (für Orhan, 2026-12-11)
+
+Setup: `L_Test_Warehouse`, 2 Spieler (Listen-Server). Konsole mit `^`. Hinweis: Der erste Mausklick ins Spielfenster löst schon einen Schuss aus, wenn eine Waffe gezogen ist.
+
+| # | Testschritt | Erwartet | Ergebnis |
+|---|---|---|---|
+| 1 | Host: `Ashfall.DebugGiveItem 0 Pistol 1` und `Ashfall.DebugGiveItem 0 Ammo9mm 30` | Pistole und Munition im Beutel (`Tab`) | |
+| 2 | `Tab`, Rechtsklick auf die Pistole, "Equip: Pistol", `Tab` zu | Pistole im Slot "Pistol" | |
+| 3 | `1` drücken | Pistole in der rechten Hand, unten rechts "0 / 30" und "Empty"; Spieler 2 sieht die Pistole bei Spieler 1 | |
+| 4 | `R` | "Reloading", nach ca. 2 s "17 / 13" | |
+| 5 | Linke Maustaste (3x) | Schuss mit Mündungsfeuer und Ton, Zahl sinkt; Spieler 2 sieht/hört die Schüsse | |
+| 6 | Spieler 1 schießt auf Spieler 2 | Spieler 2 verliert pro Treffer 17 Gesundheit (Friendly Fire), in beiden Fenstern gleich, Trefferkreuz bei Spieler 1 | |
+| 7 | Dasselbe mit vertauschten Rollen (`Ashfall.DebugGiveItem 1 ...`) | funktioniert gleich | |
+| 8 | Magazin leer schießen, weiter klicken | Klick-Ton, "Empty", automatisches Nachladen wenn Reserve da ist | |
+| 9 | `H`; danach Pistole im Inventar ablegen während sie gezogen ist | Pistole verschwindet aus der Hand, Hände leer | |
+| 10 | Logs durchsuchen | kein `Accessed None`, keine `LogAshfall`-Warnungen | |
+
