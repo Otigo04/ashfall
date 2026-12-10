@@ -1,9 +1,21 @@
 #include "Inventory/AshfallInventoryComponent.h"
 #include "Inventory/AshfallItemDefinition.h"
 
-#include "GameFramework/Actor.h"
-#include "TimerManager.h"
+#include "Combat/AshfallHealthComponent.h"
+#include "Core/AshfallLog.h"
+#include "Survival/AshfallSurvivalStatsComponent.h"
+
 #include "Engine/World.h"
+#include "GameFramework/Actor.h"
+#include "Net/UnrealNetwork.h"
+#include "TimerManager.h"
+
+#if !UE_BUILD_SHIPPING
+#include "AssetRegistry/AssetRegistryModule.h"
+#include "GameFramework/GameStateBase.h"
+#include "GameFramework/PlayerState.h"
+#include "HAL/IConsoleManager.h"
+#endif
 
 FIntPoint FAshfallItemStack::Footprint() const
 {
@@ -14,11 +26,24 @@ FIntPoint FAshfallItemStack::Footprint() const
 UAshfallInventoryComponent::UAshfallInventoryComponent()
 {
 	PrimaryComponentTick.bCanEverTick = false;
+	SetIsReplicatedByDefault(true);
+}
+
+void UAshfallInventoryComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	// Only the owning player sees what it carries.
+	DOREPLIFETIME_CONDITION(UAshfallInventoryComponent, ItemList, COND_OwnerOnly);
+	DOREPLIFETIME_CONDITION(UAshfallInventoryComponent, Slots, COND_OwnerOnly);
 }
 
 void UAshfallInventoryComponent::BeginPlay()
 {
 	Super::BeginPlay();
+	if (!bLocalView && !GetOwner()->HasAuthority())
+	{
+		return;   // the content arrives by replication
+	}
 	Slots.SetNum(WeaponSlots);
 	for (const FAshfallItemStack& Stack : StartItems)
 	{
@@ -54,14 +79,35 @@ void UAshfallInventoryComponent::Changed()
 	OnChanged.Broadcast();
 }
 
+bool UAshfallInventoryComponent::CanChange() const
+{
+	if (bLocalView || GetOwner()->HasAuthority())
+	{
+		return true;
+	}
+	UE_LOG(LogAshfall, Warning, TEXT("Inventory of '%s' changed on a client; the server owns the content. Ignored."),
+		*GetOwner()->GetName());
+	return false;
+}
+
+void UAshfallInventoryComponent::OnRep_Items()
+{
+	Changed();
+}
+
+void UAshfallInventoryComponent::OnRep_Slots()
+{
+	Changed();
+}
+
 const FAshfallItemStack* UAshfallInventoryComponent::Find(int32 Id) const
 {
-	return Items.FindByPredicate([Id](const FAshfallItemStack& Stack) { return Stack.Id == Id; });
+	return ItemList.Items.FindByPredicate([Id](const FAshfallItemStack& Stack) { return Stack.Id == Id; });
 }
 
 const FAshfallItemStack* UAshfallInventoryComponent::FindAt(const FIntPoint& Cell) const
 {
-	return Items.FindByPredicate([&Cell](const FAshfallItemStack& Stack)
+	return ItemList.Items.FindByPredicate([&Cell](const FAshfallItemStack& Stack)
 	{
 		const FIntPoint Size = Stack.Footprint();
 		return Cell.X >= Stack.Cell.X && Cell.Y >= Stack.Cell.Y && Cell.X < Stack.Cell.X + Size.X && Cell.Y < Stack.Cell.Y + Size.Y;
@@ -89,7 +135,7 @@ bool UAshfallInventoryComponent::IsFree(const FIntPoint& Cell, const FIntPoint& 
 	{
 		return false;
 	}
-	for (const FAshfallItemStack& Other : Items)
+	for (const FAshfallItemStack& Other : ItemList.Items)
 	{
 		const FIntPoint Size = Other.Footprint();
 		if (Other.Id != IgnoreId && Cell.X < Other.Cell.X + Size.X && Other.Cell.X < Cell.X + Footprint.X
@@ -135,14 +181,19 @@ int32 UAshfallInventoryComponent::Add(const FAshfallItemStack& Stack)
 	{
 		return 0;
 	}
+	if (!CanChange())
+	{
+		return Stack.Count;
+	}
 	int32 Left = Stack.Count;
 	bool bChanged = false;
-	for (FAshfallItemStack& Other : Items)
+	for (FAshfallItemStack& Other : ItemList.Items)
 	{
 		if (Left > 0 && Other.Item == Stack.Item && Other.Count < Stack.Item->MaxStack)
 		{
 			const int32 Moved = FMath::Min(Left, Stack.Item->MaxStack - Other.Count);
 			Other.Count += Moved;
+			ItemList.MarkItemDirty(Other);
 			Left -= Moved;
 			bChanged = true;
 		}
@@ -156,7 +207,7 @@ int32 UAshfallInventoryComponent::Add(const FAshfallItemStack& Stack)
 			break;
 		}
 		New.Id = NextId++;
-		Items.Add(New);
+		ItemList.MarkItemDirty(ItemList.Items.Add_GetRef(New));
 		Left -= New.Count;
 		bChanged = true;
 	}
@@ -169,7 +220,7 @@ int32 UAshfallInventoryComponent::Add(const FAshfallItemStack& Stack)
 
 bool UAshfallInventoryComponent::Place(const FAshfallItemStack& Stack, const FIntPoint& Cell, bool bRotated)
 {
-	if (!Stack.IsValid())
+	if (!Stack.IsValid() || !CanChange())
 	{
 		return false;
 	}
@@ -181,14 +232,18 @@ bool UAshfallInventoryComponent::Place(const FAshfallItemStack& Stack, const FIn
 		return false;
 	}
 	New.Id = NextId++;
-	Items.Add(New);
+	ItemList.MarkItemDirty(ItemList.Items.Add_GetRef(New));
 	Changed();
 	return true;
 }
 
 bool UAshfallInventoryComponent::Move(int32 Id, const FIntPoint& Cell, bool bRotated)
 {
-	FAshfallItemStack* Stack = Items.FindByPredicate([Id](const FAshfallItemStack& S) { return S.Id == Id; });
+	if (!CanChange())
+	{
+		return false;
+	}
+	FAshfallItemStack* Stack = ItemList.Items.FindByPredicate([Id](const FAshfallItemStack& S) { return S.Id == Id; });
 	if (!Stack)
 	{
 		return false;
@@ -199,7 +254,9 @@ bool UAshfallInventoryComponent::Move(int32 Id, const FIntPoint& Cell, bool bRot
 	{
 		const int32 UnderId = Under->Id;
 		const int32 Moved = FMath::Min(Stack->Count, Stack->Item->MaxStack - Under->Count);
-		Items.FindByPredicate([UnderId](const FAshfallItemStack& S) { return S.Id == UnderId; })->Count += Moved;
+		FAshfallItemStack* Target = ItemList.Items.FindByPredicate([UnderId](const FAshfallItemStack& S) { return S.Id == UnderId; });
+		Target->Count += Moved;
+		ItemList.MarkItemDirty(*Target);
 		Consume(Id, Moved);
 		return true;
 	}
@@ -211,34 +268,49 @@ bool UAshfallInventoryComponent::Move(int32 Id, const FIntPoint& Cell, bool bRot
 	}
 	Stack->Cell = Cell;
 	Stack->bRotated = bRotated;
+	ItemList.MarkItemDirty(*Stack);
 	Changed();
 	return true;
 }
 
 bool UAshfallInventoryComponent::Remove(int32 Id, FAshfallItemStack& Out)
 {
-	const int32 Index = Items.IndexOfByPredicate([Id](const FAshfallItemStack& Stack) { return Stack.Id == Id; });
+	if (!CanChange())
+	{
+		return false;
+	}
+	const int32 Index = ItemList.Items.IndexOfByPredicate([Id](const FAshfallItemStack& Stack) { return Stack.Id == Id; });
 	if (Index == INDEX_NONE)
 	{
 		return false;
 	}
-	Out = Items[Index];
-	Items.RemoveAt(Index);
+	Out = ItemList.Items[Index];
+	ItemList.Items.RemoveAt(Index);
+	ItemList.MarkArrayDirty();
 	Changed();
 	return true;
 }
 
 bool UAshfallInventoryComponent::Consume(int32 Id, int32 Amount)
 {
-	const int32 Index = Items.IndexOfByPredicate([Id](const FAshfallItemStack& Stack) { return Stack.Id == Id; });
+	if (!CanChange())
+	{
+		return false;
+	}
+	const int32 Index = ItemList.Items.IndexOfByPredicate([Id](const FAshfallItemStack& Stack) { return Stack.Id == Id; });
 	if (Index == INDEX_NONE)
 	{
 		return false;
 	}
-	Items[Index].Count -= Amount;
-	if (Items[Index].Count <= 0)
+	ItemList.Items[Index].Count -= Amount;
+	if (ItemList.Items[Index].Count <= 0)
 	{
-		Items.RemoveAt(Index);
+		ItemList.Items.RemoveAt(Index);
+		ItemList.MarkArrayDirty();
+	}
+	else
+	{
+		ItemList.MarkItemDirty(ItemList.Items[Index]);
 	}
 	Changed();
 	return true;
@@ -246,7 +318,8 @@ bool UAshfallInventoryComponent::Consume(int32 Id, int32 Amount)
 
 void UAshfallInventoryComponent::SetWorld(int32 Id, AActor* World)
 {
-	if (FAshfallItemStack* Stack = Items.FindByPredicate([Id](const FAshfallItemStack& S) { return S.Id == Id; }))
+	// not replicated, so no dirty mark
+	if (FAshfallItemStack* Stack = ItemList.Items.FindByPredicate([Id](const FAshfallItemStack& S) { return S.Id == Id; }))
 	{
 		Stack->World = World;
 	}
@@ -254,13 +327,18 @@ void UAshfallInventoryComponent::SetWorld(int32 Id, AActor* World)
 
 void UAshfallInventoryComponent::Clear()
 {
-	Items.Reset();
+	if (!CanChange())
+	{
+		return;
+	}
+	ItemList.Items.Reset();
+	ItemList.MarkArrayDirty();
 	Changed();
 }
 
 bool UAshfallInventoryComponent::SetSlot(int32 Index, const FAshfallItemStack& Stack)
 {
-	if (!Slots.IsValidIndex(Index) || Slots[Index].IsValid() || !Stack.IsValid() || !Stack.Item->IsWeapon())
+	if (!CanChange() || !Slots.IsValidIndex(Index) || Slots[Index].IsValid() || !Stack.IsValid() || !Stack.Item->IsWeapon())
 	{
 		return false;
 	}
@@ -279,7 +357,7 @@ bool UAshfallInventoryComponent::SetSlot(int32 Index, const FAshfallItemStack& S
 
 bool UAshfallInventoryComponent::TakeSlot(int32 Index, FAshfallItemStack& Out)
 {
-	if (!Slots.IsValidIndex(Index) || !Slots[Index].IsValid())
+	if (!CanChange() || !Slots.IsValidIndex(Index) || !Slots[Index].IsValid())
 	{
 		return false;
 	}
@@ -297,7 +375,7 @@ bool UAshfallInventoryComponent::TakeSlot(int32 Index, FAshfallItemStack& Out)
 float UAshfallInventoryComponent::GetWeight() const
 {
 	float Total = 0.f;
-	for (const FAshfallItemStack& Stack : Items)
+	for (const FAshfallItemStack& Stack : ItemList.Items)
 	{
 		Total += Stack.IsValid() ? Stack.Item->Weight * Stack.Count : 0.f;
 	}
@@ -308,10 +386,40 @@ float UAshfallInventoryComponent::GetWeight() const
 	return Total;
 }
 
+bool UAshfallInventoryComponent::UseItem(int32 Id)
+{
+	if (!CanChange())
+	{
+		return false;
+	}
+	AActor* Owner = GetOwner();
+	const FAshfallItemStack* Stack = Find(Id);
+	if (!Stack || !IsValid(Stack->Item) || !Stack->Item->bConsumable || !UAshfallHealthComponent::IsAliveActor(Owner))
+	{
+		return false;
+	}
+	UAshfallSurvivalStatsComponent* Stats = Owner->FindComponentByClass<UAshfallSurvivalStatsComponent>();
+	if (!Stats || !Stats->ApplyItemEffects(Stack->Item))   // Stack is not used after this
+	{
+		return false;
+	}
+	return Consume(Id, 1);
+}
+
+void UAshfallInventoryComponent::Server_MoveItem_Implementation(int32 Id, FIntPoint Cell, bool bRotated)
+{
+	Move(Id, Cell, bRotated);
+}
+
+void UAshfallInventoryComponent::Server_UseItem_Implementation(int32 Id)
+{
+	UseItem(Id);
+}
+
 int32 UAshfallInventoryComponent::CountAmmo_Implementation(FName Caliber) const
 {
 	int32 Total = 0;
-	for (const FAshfallItemStack& Stack : Items)
+	for (const FAshfallItemStack& Stack : ItemList.Items)
 	{
 		if (Stack.IsValid() && Stack.Item->IsAmmo() && Stack.Item->Caliber == Caliber)
 		{
@@ -323,11 +431,15 @@ int32 UAshfallInventoryComponent::CountAmmo_Implementation(FName Caliber) const
 
 int32 UAshfallInventoryComponent::TakeAmmo_Implementation(FName Caliber, int32 Amount)
 {
+	if (!CanChange())
+	{
+		return 0;
+	}
 	int32 Taken = 0;
 	// from the back, so the stacks at the top of the grid stay full longest
-	for (int32 i = Items.Num() - 1; i >= 0 && Taken < Amount; --i)
+	for (int32 i = ItemList.Items.Num() - 1; i >= 0 && Taken < Amount; --i)
 	{
-		FAshfallItemStack& Stack = Items[i];
+		FAshfallItemStack& Stack = ItemList.Items[i];
 		if (!Stack.IsValid() || !Stack.Item->IsAmmo() || Stack.Item->Caliber != Caliber)
 		{
 			continue;
@@ -337,7 +449,12 @@ int32 UAshfallInventoryComponent::TakeAmmo_Implementation(FName Caliber, int32 A
 		Taken += Moved;
 		if (Stack.Count <= 0)
 		{
-			Items.RemoveAt(i);
+			ItemList.Items.RemoveAt(i);
+			ItemList.MarkArrayDirty();
+		}
+		else
+		{
+			ItemList.MarkItemDirty(Stack);
 		}
 	}
 	if (Taken > 0)
@@ -346,3 +463,56 @@ int32 UAshfallInventoryComponent::TakeAmmo_Implementation(FName Caliber, int32 A
 	}
 	return Taken;
 }
+
+// ---------------------------------------------------------------- debug commands (not in shipping)
+
+#if !UE_BUILD_SHIPPING
+// Ashfall.DebugGiveItem <PlayerName|Index> <ItemName, part of the asset name> [Count]   (server only)
+static FAutoConsoleCommandWithWorldAndArgs GDebugGiveItem(
+	TEXT("Ashfall.DebugGiveItem"),
+	TEXT("Server only. Usage: Ashfall.DebugGiveItem <PlayerName|Index> <ItemName> [Count]"),
+	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+	{
+		if (!World || World->GetNetMode() == NM_Client || Args.Num() < 2 || !World->GetGameState())
+		{
+			UE_LOG(LogAshfall, Warning, TEXT("Usage (server only): Ashfall.DebugGiveItem <PlayerName|Index> <ItemName> [Count]"));
+			return;
+		}
+		const TArray<TObjectPtr<APlayerState>>& Players = World->GetGameState()->PlayerArray;
+		APlayerState* Found = nullptr;
+		for (APlayerState* PS : Players)
+		{
+			if (PS && PS->GetPlayerName().Equals(Args[0], ESearchCase::IgnoreCase))
+			{
+				Found = PS;
+				break;
+			}
+		}
+		if (!Found && Args[0].IsNumeric() && Players.IsValidIndex(FCString::Atoi(*Args[0])))
+		{
+			Found = Players[FCString::Atoi(*Args[0])];
+		}
+		const APawn* Pawn = Found ? Found->GetPawn() : nullptr;
+		UAshfallInventoryComponent* Inventory = Pawn ? Pawn->FindComponentByClass<UAshfallInventoryComponent>() : nullptr;
+		if (!Inventory)
+		{
+			UE_LOG(LogAshfall, Warning, TEXT("No player with an inventory named '%s'."), *Args[0]);
+			return;
+		}
+		TArray<FAssetData> Assets;
+		FAssetRegistryModule::GetRegistry().GetAssetsByClass(UAshfallItemDefinition::StaticClass()->GetClassPathName(), Assets, true);
+		for (const FAssetData& Asset : Assets)
+		{
+			if (Asset.AssetName.ToString().Contains(Args[1], ESearchCase::IgnoreCase))
+			{
+				FAshfallItemStack Stack;
+				Stack.Item = Cast<UAshfallItemDefinition>(Asset.GetAsset());
+				Stack.Count = Args.Num() > 2 ? FMath::Max(1, FCString::Atoi(*Args[2])) : 1;
+				const int32 Left = Inventory->Add(Stack);
+				UE_LOG(LogAshfall, Log, TEXT("DebugGiveItem %s x%d: %d did not fit"), *Asset.AssetName.ToString(), Stack.Count, Left);
+				return;
+			}
+		}
+		UE_LOG(LogAshfall, Warning, TEXT("No item asset matches '%s'."), *Args[1]);
+	}));
+#endif

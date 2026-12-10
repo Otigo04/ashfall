@@ -13,6 +13,8 @@
 #include "Player/AshfallInteractable.h"
 #include "Player/AshfallPlayerState.h"
 #include "Survival/AshfallSurvivalStatsComponent.h"
+#include "Inventory/AshfallInventoryComponent.h"
+#include "Inventory/AshfallItemDefinition.h"
 
 #if !UE_BUILD_SHIPPING
 #include "DrawDebugHelpers.h"
@@ -269,6 +271,28 @@ void AAshfallPlayerController::Server_Interact_Implementation(AActor* Target)
 }
 
 #if !UE_BUILD_SHIPPING
+void AAshfallPlayerController::AshfallInvUse(int32 ItemId)
+{
+	if (const AAshfallCharacter* Body = GetAshfallCharacter())
+	{
+		if (UAshfallInventoryComponent* Inventory = Body->FindComponentByClass<UAshfallInventoryComponent>())
+		{
+			Inventory->Server_UseItem(ItemId);
+		}
+	}
+}
+
+void AAshfallPlayerController::AshfallInvMove(int32 ItemId, int32 CellX, int32 CellY, int32 Rotated)
+{
+	if (const AAshfallCharacter* Body = GetAshfallCharacter())
+	{
+		if (UAshfallInventoryComponent* Inventory = Body->FindComponentByClass<UAshfallInventoryComponent>())
+		{
+			Inventory->Server_MoveItem(ItemId, FIntPoint(CellX, CellY), Rotated != 0);
+		}
+	}
+}
+
 void AAshfallPlayerController::DrawDebugOverlay()
 {
 	UWorld* World = GetWorld();
@@ -304,6 +328,15 @@ void AAshfallPlayerController::DrawDebugOverlay()
 		{
 			VitalsText = FString::Printf(TEXT("\nhunger %.0f thirst %.0f stamina %.0f%s"), Stats->GetHunger(), Stats->GetThirst(),
 				Stats->GetStamina(), Stats->IsExhausted() ? TEXT(" EXHAUSTED") : TEXT(""));
+		}
+		if (const UAshfallInventoryComponent* Bag = Other->IsLocallyControlled() ? Other->FindComponentByClass<UAshfallInventoryComponent>() : nullptr)
+		{
+			VitalsText += FString::Printf(TEXT("\nbag: %d stacks, %.1f kg"), Bag->GetItems().Num(), Bag->GetWeight());
+			for (const FAshfallItemStack& Stack : Bag->GetItems())
+			{
+				VitalsText += FString::Printf(TEXT("\n  #%d %s x%d @%d,%d%s"), Stack.Id, Stack.Item ? *Stack.Item->GetName() : TEXT("?"),
+					Stack.Count, Stack.Cell.X, Stack.Cell.Y, Stack.bRotated ? TEXT(" R") : TEXT(""));
+			}
 		}
 		DrawDebugString(World, Other->GetActorLocation() + FVector(0.f, 0.f, 130.f), Text + VitalsText, nullptr, Color, 0.25f, true, 1.f);
 	}

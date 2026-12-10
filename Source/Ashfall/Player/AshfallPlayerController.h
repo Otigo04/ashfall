@@ -79,6 +79,11 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ashfall|Interaction", meta = (ClampMin = "0"))
 	float InteractionLagToleranceCm = 50.f;
 
+public:
+	/** Test helpers for the console (also on a client): use or move an item of your own inventory. */
+	UFUNCTION(Exec) void AshfallInvUse(int32 ItemId);
+	UFUNCTION(Exec) void AshfallInvMove(int32 ItemId, int32 CellX, int32 CellY, int32 Rotated);
+
 private:
 	void OnMove(const FInputActionValue& Value);
 	void OnLook(const FInputActionValue& Value);

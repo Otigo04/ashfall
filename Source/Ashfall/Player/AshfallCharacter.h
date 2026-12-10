@@ -6,6 +6,7 @@
 
 class AAshfallPlayerState;
 class UAshfallHealthComponent;
+class UAshfallInventoryComponent;
 class UAshfallSurvivalStatsComponent;
 class UAshfallShoulderViewComponent;
 class USpotLightComponent;
@@ -78,6 +79,10 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<UAshfallSurvivalStatsComponent> SurvivalStats;
+
+	/** What the player carries. Server owned, replicated to this player only. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
+	TObjectPtr<UAshfallInventoryComponent> Inventory;
 
 	// ---- Tuning: movement ----
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ashfall|Movement", meta = (ClampMin = "0"))

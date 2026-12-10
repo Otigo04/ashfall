@@ -61,9 +61,25 @@ Eine Survival-Schleife im Koop: Der Spieler hat Vitalwerte, trägt Items in eine
 - Gesundheit 0 hat noch keine Folge (Tod/Downed/Respawn kommen in M4).
 - Wärme, Nässe, Verletzungen sind nicht in M3a (siehe `LORE_AND_GDD.md`), das Modell ist erweiterbar (`EAshfallItemStat`, Moodle-Stufen pro Wert).
 
-## 5. M3b – Inventar (offen)
+## 5. M3b – Inventar (in Arbeit, B1 gebaut)
 
-Server-autoritatives Rasterinventar (Alpha-Code als Vorlage, nicht replizierbar), Tragelast aus `Weight`, Laufzeit-Item als repliziertes Paket (Item, Anzahl, Haltbarkeit) über `FFastArraySerializer`. Icons und Inventar-UI.
+Das Alpha-Inventar (`UAshfallInventoryComponent`, Interaktion, Widget) wird zu einem server-autoritativen, replizierten Inventar umgebaut, nicht neu geschrieben.
+
+**Entscheidungen (Orhan, 2026-12-10):**
+- Layout: links Ausrüstung, Mitte eigenes Inventar, rechts Loot (nur sichtbar bei offenem Container oder Tasche).
+- Ausrüstungsslots: Rücken (Langwaffe), Pistole, Primär, Sekundär. Erlaubte Slots stehen als Daten im `DA_Item_*`.
+- **Taschenlampe wird ein Item.** Sie muss in einer Hand gehalten werden (z. B. Sekundär links, Primär rechts eine Brechstange). Die heutige Taschenlampe am Character (`F`) entfällt dann.
+- **Rechtsklick auf ein Item öffnet ein Kontextmenü** mit den möglichen Aktionen (Essen/Trinken, Benutzen, Ausrüsten, Wegwerfen, ...).
+- Tasten: `E` aufheben/durchsuchen, `Tab` Inventar.
+- Beim Tod entsteht eine Tasche mit dem ganzen Loot (Container, M3c).
+
+**Schritte:**
+- [x] B1: Replikation (`FFastArraySerializer`, nur an den Besitzer), `Server_MoveItem`, `Server_UseItem`, Inventar am Character, Debug `Ashfall.DebugGiveItem`, Konsole `AshfallInvMove` / `AshfallInvUse`, Overlay zeigt den Beutel. Von Claude mit Host und Client geprüft.
+- [ ] B2: Ausrüstungsslots, Taschenlampe als Item
+- [ ] B3: neues Widget-Layout, Kontextmenü
+- [ ] B4: Tragelast (Moodle "Überladen"), Fallenlassen (braucht einfache Kollision der Item-Meshes)
+
+**Hinweis B1:** Der alte Alpha-Code der Interaktionskomponente (`F`, Kniebeuge, Bodenliste) hängt nicht am Framework-Character und läuft auf Clients noch mit lokalem Verschieben. Das wird in B3 auf Server-RPCs umgestellt. Die Bodenliste ist bis dahin ein lokales Anzeige-Raster (`bLocalView`).
 
 ## 6. M3c – Interaktion und Loot-Container (offen)
 

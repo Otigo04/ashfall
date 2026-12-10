@@ -2,14 +2,18 @@
 
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
+#include "Net/Serialization/FastArraySerializer.h"
 #include "Inventory/AshfallItemInterfaces.h"
 #include "AshfallInventoryComponent.generated.h"
 
 class UAshfallItemDefinition;
 
-/** One item (or stack) somewhere: in a grid, in a weapon slot or on the floor. */
+/**
+ * One item (or stack) somewhere: in a grid, in a weapon slot or on the floor. A fast array item, so a change of one
+ * stack only sends that stack.
+ */
 USTRUCT(BlueprintType)
-struct FAshfallItemStack
+struct FAshfallItemStack : public FFastArraySerializerItem
 {
 	GENERATED_BODY()
 
@@ -21,12 +25,32 @@ struct FAshfallItemStack
 	UPROPERTY(BlueprintReadOnly, Category = "Item") bool bRotated = false;
 	/** Unique inside its container, given by the container. */
 	UPROPERTY(BlueprintReadOnly, Category = "Item") int32 Id = 0;
-	/** Ground containers: the actor in the world this entry stands for. */
-	UPROPERTY(Transient) TWeakObjectPtr<AActor> World;
+	/** Ground containers: the actor in the world this entry stands for. Local only. */
+	UPROPERTY(NotReplicated, Transient) TWeakObjectPtr<AActor> World;
 
 	bool IsValid() const { return Item != nullptr && Count > 0; }
 	/** Width and height in cells as it lies right now. */
 	FIntPoint Footprint() const;
+};
+
+/** The grid content as a fast array. */
+USTRUCT()
+struct FAshfallItemList : public FFastArraySerializer
+{
+	GENERATED_BODY()
+
+	UPROPERTY() TArray<FAshfallItemStack> Items;
+
+	bool NetDeltaSerialize(FNetDeltaSerializeInfo& DeltaParms)
+	{
+		return FFastArraySerializer::FastArrayDeltaSerialize<FAshfallItemStack, FAshfallItemList>(Items, DeltaParms, *this);
+	}
+};
+
+template<>
+struct TStructOpsTypeTraits<FAshfallItemList> : public TStructOpsTypeTraitsBase2<FAshfallItemList>
+{
+	enum { WithNetDeltaSerializer = true };
 };
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FAshfallOnInventoryChanged);
@@ -34,7 +58,10 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FAshfallOnInventoryChanged);
 /**
  * A grid of items, "tetris" style. Used for the backpack, the content of a body and the floor around the player.
  * Optionally has weapon slots, which it forwards to the IAshfallWeaponHolderInterface component of its owner.
- * Not replicated: single player. For multiplayer replicate Items / Slots and turn the changes into server RPCs.
+ *
+ * Authority: only the server changes the content (every mutating function refuses on a client). Content and slots
+ * replicate to the owning player only. The owner asks for changes with the Server_ requests, the server checks them.
+ * bLocalView marks a grid that is just a display list built on one machine (the floor around the player).
  */
 UCLASS(ClassGroup = (Ashfall), meta = (BlueprintSpawnableComponent))
 class ASHFALL_API UAshfallInventoryComponent : public UActorComponent, public IAshfallAmmoSourceInterface
@@ -44,18 +71,23 @@ class ASHFALL_API UAshfallInventoryComponent : public UActorComponent, public IA
 public:
 	UAshfallInventoryComponent();
 
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Inventory") FIntPoint GridSize = FIntPoint(7, 8);
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Inventory") int32 WeaponSlots = 0;
 	/** Weapons reload from the ammunition in this grid. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Inventory") bool bSuppliesWeapons = false;
-	/** Put into the grid when the game starts. */
+	/** A display list that exists on one machine only: not replicated, any machine may change it. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Inventory") bool bLocalView = false;
+	/** Put into the grid when the game starts (server). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Inventory|Start") TArray<FAshfallItemStack> StartItems;
 	/** Put into the weapon slots when the game starts (index = slot). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Inventory|Start") TArray<TObjectPtr<UAshfallItemDefinition>> StartWeapons;
 
+	/** Server: after each change. Owner: when a change arrives. */
 	UPROPERTY(BlueprintAssignable, Category = "Inventory") FAshfallOnInventoryChanged OnChanged;
 
-	const TArray<FAshfallItemStack>& GetItems() const { return Items; }
+	const TArray<FAshfallItemStack>& GetItems() const { return ItemList.Items; }
 	const FAshfallItemStack* Find(int32 Id) const;
 	const FAshfallItemStack* FindAt(const FIntPoint& Cell) const;
 	/** The weapon slot content with the rounds the weapon has right now; invalid stack if empty. */
@@ -66,6 +98,7 @@ public:
 	/** First free place, upright first, then rotated. */
 	bool FindSpace(const UAshfallItemDefinition* Item, FIntPoint& OutCell, bool& bOutRotated, bool bPreferRotated = false) const;
 
+	// ---- Changes: server only (or bLocalView). Each returns false / the unplaced count and changes nothing if refused.
 	/** Tops up stacks, then takes free cells. Returns how many pieces did not fit (0 = all in). */
 	UFUNCTION(BlueprintCallable, Category = "Inventory") int32 Add(const FAshfallItemStack& Stack);
 	/** Exactly there. Returns false if the cells are taken. */
@@ -83,6 +116,13 @@ public:
 	/** Empties a slot; the rounds in the magazine come with the item. */
 	bool TakeSlot(int32 Index, FAshfallItemStack& Out);
 
+	/** Server: eats / drinks / applies one piece of an item of this grid to the owner and uses it up. */
+	bool UseItem(int32 Id);
+
+	// ---- Requests from the owning player; the server validates everything again.
+	UFUNCTION(Server, Reliable) void Server_MoveItem(int32 Id, FIntPoint Cell, bool bRotated);
+	UFUNCTION(Server, Reliable) void Server_UseItem(int32 Id);
+
 	UFUNCTION(BlueprintPure, Category = "Inventory") float GetWeight() const;
 
 	virtual bool SuppliesWeapons_Implementation() const override { return bSuppliesWeapons; }
@@ -94,9 +134,14 @@ protected:
 
 private:
 	void Changed();
+	/** False (with a log line) on a client: the server owns the content. */
+	bool CanChange() const;
 	UActorComponent* Holder() const;
 
-	UPROPERTY(Transient) TArray<FAshfallItemStack> Items;
-	UPROPERTY(Transient) TArray<FAshfallItemStack> Slots;
+	UFUNCTION() void OnRep_Items();
+	UFUNCTION() void OnRep_Slots();
+
+	UPROPERTY(ReplicatedUsing = OnRep_Items) FAshfallItemList ItemList;
+	UPROPERTY(ReplicatedUsing = OnRep_Slots) TArray<FAshfallItemStack> Slots;
 	int32 NextId = 1;
 };

@@ -55,6 +55,8 @@ void UAshfallInteractionComponent::BeginPlay()
 	Backpack = Owner->FindComponentByClass<UAshfallInventoryComponent>();
 	Ground = NewObject<UAshfallInventoryComponent>(Owner, TEXT("AshfallGround"));
 	Ground->GridSize = GroundGrid;
+	Ground->bLocalView = true;          // a display list on this machine only
+	Ground->SetIsReplicated(false);
 	Ground->RegisterComponent();
 	if (!KneelAnim)
 	{

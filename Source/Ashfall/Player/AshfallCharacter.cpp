@@ -11,6 +11,7 @@
 #include "GameFramework/PlayerController.h"
 #include "Net/UnrealNetwork.h"
 #include "Combat/AshfallHealthComponent.h"
+#include "Inventory/AshfallInventoryComponent.h"
 #include "Player/AshfallInteractable.h"
 #include "Player/AshfallMovementComponent.h"
 #include "Player/AshfallPlayerState.h"
@@ -43,6 +44,7 @@ AAshfallCharacter::AAshfallCharacter(const FObjectInitializer& ObjectInitializer
 
 	Health = CreateDefaultSubobject<UAshfallHealthComponent>(TEXT("Health"));
 	SurvivalStats = CreateDefaultSubobject<UAshfallSurvivalStatsComponent>(TEXT("SurvivalStats"));
+	Inventory = CreateDefaultSubobject<UAshfallInventoryComponent>(TEXT("Inventory"));
 
 	Flashlight = CreateDefaultSubobject<USpotLightComponent>(TEXT("Flashlight"));
 	Flashlight->SetupAttachment(GetRootComponent());
