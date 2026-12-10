@@ -72,12 +72,13 @@ Hinweis: WP-Server-Streaming ist auf `L_Test_M1` aus (Host lädt die ganze Karte
 | 6 | Interaktion `E` am Testschalter | ✓ | |
 | 7 | `Ashfall.DebugSetLifeState` | ✓ | |
 | 8 | `Ashfall.DebugPrintGameMode` | ✓ | |
-| 9 | WP-Streaming A/B | offen | |
-| 10 | `stat net` Leerlauf | offen | |
-| 11 | 3-4 Spieler | offen | |
-| 12 | Output-Log ohne Projektfehler | offen | Zwischenstand: keine Fehler aus Projekt-Code in den Test-Logs |
+| 9 | WP-Streaming A/B | ✓ | Client sprintet ab X=-7 m bis X=-488 m (Y=-277 m, Z=33 m auf Hügel), > 384 m Loading Range; 2D-Plot zeigt Zellen nachgeladen, Status `Idle`/`Good`, kein Durchfallen. Nur Richtung B gelaufen (A symmetrisch). |
+| 10 | `stat net` Leerlauf | ✓ | 2 Spieler, nichts bewegt, Lampe aus. Host: In ca. 4,3 KB/s, Out ca. 3,0 KB/s, 196 Actors. Client: In ca. 2,8 KB/s, Out ca. 4,2 KB/s, Ping 12-13 ms, 89 Actors. Entspricht der M1-Referenz; Grundlast = CharacterMovement-Moves, kein Zusatz-Traffic durch M2. |
+| 11 | 3-4 Spieler | ✓ | 4 Spieler (Host + 3 Clients), `players=4`, 4 verschiedene Namen, getrennte Startpunkte. Lampe von Survivor4 in Client 3 sichtbar "light on", Host-Lampe in allen Clients synchron. |
+| 12 | Output-Log ohne Projektfehler | ✓ | 4 Instanz-Logs: 0x `Accessed None`, `Ensure`, `LogScript`, `LogBlueprint`, `LogAshfall` Warning/Error, kein Crash. Nur Engine-Rauschen und bekannte HLOD-Warnung (`/Script/WorldPartitionHLODUtilities` nicht geladen im `-game`-Modus). |
 | 13 | Code-Suche | ✓ | 0 Treffer `GetPlayer*(0)`, 0 `NetMulticast` |
-| 14 | Frischer Clone | offen | |
+| 14 | Frischer Clone | ✓ | Clone von `b798284` (lokal, LFS von GitHub): `git lfs pull` ok, 0 Pointer-Reste; Build 99 s, 0 Fehler; `git status` sauber; `L_Test_Framework` startet, 2 Spieler, Lampe synchron. |
 
 Funde beim Test: (1) `IMC_Default` war leer, weil per Python in das veraltete Feld `mappings` geschrieben wurde, Laufzeit liest `DefaultKeyMappings`. (2) `AshfallPlayerController` hatte `bCanEverTick=false`, dadurch keine Eingabe. Beides behoben (`d22496f`, `1e0d55a`). Hinweis: `Run-ListenServer.ps1` startet bereits Host **und** Client; `Run-Client.ps1` nur für einen zusätzlichen.
 
+Abschluss 2026-12-10: Tests 9-12 und 14 hat Claude im Auftrag von Orhan per simulierter Tastatureingabe und Screenshots ausgeführt (Commit `b798284`, 2-4 Standalone-Instanzen). Zwischen den Läufen entfernt: `L_Test_M1`, `BP_GM_M1Test`, `AshfallDevCharacter` (`0c03cdd`).
