@@ -213,7 +213,8 @@ Schließe jeden Zwischenstand gegenüber Orhan (Deutsch) mit drei Teilen ab: (a)
 
 ## 9. Status
 
-- **Stand:** in Arbeit (2026-12-10): C++-Framework, Blueprints, Input-Assets und `L_Test_Framework` gebaut; Listen-Server + Client starten fehlerfrei (Rollen/Namen im Overlay bestätigt). Abnahme-Tests 1–14 durch Orhan offen; Cleanup (Schritt 9) erst danach.
+- **Stand:** in Arbeit (2026-12-10, Feierabend): C++-Framework, Blueprints, Input-Assets und `L_Test_Framework` gebaut und gepusht (`1e0d55a`). Orhan hat Tests 1–8 und 13 abgenommen. **Offen:** Tests 9 (WP-Streaming), 10 (`stat net`), 11 (3–4 Spieler), 12 (Log), 14 (frischer Clone), danach Cleanup (Schritt 9: `L_Test_M1`, `BP_GM_M1Test`, `AshfallDevCharacter` löschen; HLOD-Asset behalten/umbenennen) und DoD-Haken.
+  - Gelerntes: `IMC.mappings` ist deprecated, `default_key_mappings.mappings` setzen; PlayerController muss ticken.
 - **Entscheidungen / Abweichungen:**
   - **Kamera:** Schulterkamera (Third Person), Entscheidung Orhan. Kopf dreht zur Blickrichtung (`neck_01`/`head`, max. Yaw 80°, Pitch 45°); Körper dreht nach, sobald der Blickwinkel `BodyTurnThresholdDegrees` (Default 90°) überschreitet (Drehen auf der Stelle) bzw. beim Laufen sofort (Strafe-Stil). Alles als `UPROPERTY` einstellbar.
   - **Interface-Name:** `IAshfallInteractable` / `UAshfallInteractable` statt `IInteractable` (Projekt-Präfix, vermeidet Kollisionen).

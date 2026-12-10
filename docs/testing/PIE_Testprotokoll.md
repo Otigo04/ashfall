@@ -49,3 +49,35 @@ Output-Log-Auffälligkeiten (`Error`, `Accessed None`, `Ensure`):
 | 9 | Frischer Clone baut | ✓ | Clone von GitHub (`b9d30bb`), `AshfallEditor Win64 Development` gebaut in 342 s, 0 Fehler; LFS-Content (802 Dateien) ausgecheckt; `L_Test_M1` laedt, 656 Assets unter `/Game/Ashfall`. |
 
 Hinweis: WP-Server-Streaming ist auf `L_Test_M1` aus (Host lädt die ganze Karte). Für die große Open-World-Karte `wp.Runtime.EnableServerStreaming=1` einplanen.
+
+---
+
+## Lauf 2026-12-10 (M2, Zwischenstand, Standalone-Instanzen)
+
+| Feld | Wert |
+|---|---|
+| Datum | 2026-12-10 |
+| Build / Commit | `1e0d55a` |
+| Net Mode | Listen Server (2 Standalone-Instanzen, `Tools/Scripts/Run-ListenServer.ps1`) |
+| Spieleranzahl | 2 |
+| Map | `L_Test_Framework` |
+
+| # | Testschritt | Ergebnis | Notizen |
+|---|---|---|---|
+| 1 | 2 Spieler, verschiedene Starts, Overlay | ✓ | Rollen/Net-Mode im Overlay (Authority/ListenServer, AutonomousProxy/SimulatedProxy) |
+| 2 | Namen | ✓ | `Survivor1`, `Survivor2` |
+| 3 | Laufen, Springen, Sprinten, Kopf-/Körperdrehung | ✓ | Orhan: "alles klappt" |
+| 4 | Taschenlampe `F` in beiden Fenstern | ✓ | |
+| 5 | Late Join | ✓ | |
+| 6 | Interaktion `E` am Testschalter | ✓ | |
+| 7 | `Ashfall.DebugSetLifeState` | ✓ | |
+| 8 | `Ashfall.DebugPrintGameMode` | ✓ | |
+| 9 | WP-Streaming A/B | offen | |
+| 10 | `stat net` Leerlauf | offen | |
+| 11 | 3-4 Spieler | offen | |
+| 12 | Output-Log ohne Projektfehler | offen | Zwischenstand: keine Fehler aus Projekt-Code in den Test-Logs |
+| 13 | Code-Suche | ✓ | 0 Treffer `GetPlayer*(0)`, 0 `NetMulticast` |
+| 14 | Frischer Clone | offen | |
+
+Funde beim Test: (1) `IMC_Default` war leer, weil per Python in das veraltete Feld `mappings` geschrieben wurde, Laufzeit liest `DefaultKeyMappings`. (2) `AshfallPlayerController` hatte `bCanEverTick=false`, dadurch keine Eingabe. Beides behoben (`d22496f`, `1e0d55a`). Hinweis: `Run-ListenServer.ps1` startet bereits Host **und** Client; `Run-Client.ps1` nur für einen zusätzlichen.
+
