@@ -15,7 +15,7 @@ EXPORT = os.path.join(PROJECT, "ExternalAssets", "Export", "Items")
 CONTENT = "/Game/Ashfall/Items"
 COMMON = CONTENT + "/Common"
 # Real sizes are too small next to a 180 cm character. Every loot item is shown this many times larger.
-LOOT_WORLD_SCALE = 2.5
+LOOT_WORLD_SCALE = 2.0
 REPORT = os.environ.get("ASHFALL_IMPORT_REPORT", os.path.join(PROJECT, "Saved", "Import-LootItems.txt"))
 log = []
 
