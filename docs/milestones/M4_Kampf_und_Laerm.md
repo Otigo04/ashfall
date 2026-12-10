@@ -1,0 +1,162 @@
+# M4 – Kampf, Lärm-Events, Downed/Revive
+
+> **Status:** Plan geschrieben, wartet auf Orhans Freigabe (Abschnitt 9: offene Entscheidungen) · **Größe:** M–L · **Hängt ab von:** M3 (bis auf den 3–4-Spieler-Test erledigt) · **Nächster Meilenstein:** M5 – Zombie-KI
+> **Quelle:** `docs/ROADMAP.md` (M4), Regeln aus `CLAUDE.md` (Abschnitt 4, 5.3, 8).
+> Mit Orhan wird Deutsch gesprochen; Code, Bezeichner, Kommentare und Commit-Messages sind Englisch. Alle Texte im Spiel sind Englisch.
+
+## 1. Ziel
+
+Kämpfen im Koop fühlt sich langsam, schwer und gefährlich an. Jeder Schuss, jedes Nachladen und jeder Nahkampftreffer läuft über den Server, macht Lärm und kann Gegner anlocken. Ein Spieler, der auf 0 Gesundheit fällt, geht erst zu Boden (Downed) und kann von Mitspielern wiederbelebt werden, bevor er stirbt. Tod-Tasche und Loot aus M3 bleiben der Abschluss des Todes.
+
+Nicht Teil von M4: Zombie-KI (M5), Basisbau, Handel. Als Gegner für Tests dienen Schießscheiben und ein einfacher Trainings-Dummy (Abschnitt 5, M4f).
+
+## 2. Ausgangslage (aus dem Code, Stand `eae3a2b`)
+
+| Baustein | Zustand | Folge für M4 |
+|---|---|---|
+| `UAshfallHealthComponent` | Server-autoritativ, `Health` repliziert (ohne OnRep), Team, Kopfschuss-Faktor, `OnDamaged`/`OnDeath`, hört auf Engine-Schaden (`ApplyPointDamage`). Hat einen Tick (Regen). | Bleibt die einzige Gesundheit (Vitals fragen sie ab). Bekommt OnRep für UI, Downed-Übergang, Friendly-Fire-Faktor. Tick nur wenn Regen aktiv. |
+| `AAshfallPlayerState::LifeState` | `Alive / Downed / Dead` repliziert, nur per Debug-Befehl gesetzt. | Wird von der Gesundheit getrieben (M4e). |
+| `AAshfallCharacter::HandleDeath` | Erzeugt Tod-Tasche (M3c). | Läuft künftig erst beim Übergang nach Dead, nicht bei Downed. |
+| `UAshfallWeaponComponent` (Alpha, 1280 Zeilen) | Läuft nur lokal, Held-bezogen, tickt, Waffen aus `Loadout`, Munition aus altem Inventar, Schuss/Treffer/Effekte ohne Server. Gegner (Raider, Marksman) nutzen sie auch. | Nicht umbauen, sondern ersetzen: neue replizierte Komponente für den Framework-Character (M4b). Die Alpha-Komponente bleibt, bis M5 die Alpha-Gegner ablöst. |
+| Lärm | Alpha: `UAISense_Hearing::ReportNoiseEvent` direkt aus dem Schuss, Reichweite aus `ShotNoiseRange`. Nur Alpha-Gegner hören. | Zentrale Lärm-API mit Tags und Daten-Asset (M4c). |
+| Nahkampf | Nicht vorhanden. | Neu (M4d). |
+| Gegner | Alpha-Raider/Marksman, nicht repliziert. | Für M4 nicht benutzt. |
+
+## 3. Architektur und Replikation (Plan vor Code, CLAUDE.md 8.1)
+
+### 3.1 Klassen
+
+```
+Combat/
+  AshfallHealthComponent          (besteht)  + OnRep, Downed-Übergang, FriendlyFire
+  AshfallFirearmComponent         (neu)  Schuss/Nachladen/Zielen, repliziert, am Framework-Character
+  AshfallMeleeComponent           (neu)  Nahkampf-Schlag, Server-Sweep, Ausdauerkosten
+  AshfallCombatSettings           (neu)  UDeveloperSettings: Friendly Fire, Downed-Zeit, Revive-Zeit, Lag-Toleranzen
+  AshfallTrainingDummy            (neu, _Dev-artig)  Test-Gegner, schlägt auf Server-Timer zu
+Core/
+  AshfallNoise                    (neu)  freie Funktion/Subsystem `AshfallNoise::Report(...)`
+  DA_NoiseProfile_*               (neu)  Daten-Asset: Tag -> Lautstärke, Reichweite
+Player/
+  AshfallCharacter                (ändern) Downed-Zustand, Aufhebe-Interaktion, Waffen-Anzeige
+Inventory/
+  AshfallItemDefinition           (ändern) Waffen-Eigenschaften (Waffentyp, Schaden, Magazin, Kaliber, Lärm-Tag)
+```
+
+Die Waffenwerte hängen am Item (`DA_Item_Pistol`, `DA_Item_SMG`), nicht an einem zweiten Asset. Die Kugeln im Magazin stehen schon im `FAshfallItemStack` (sie wandern beim Ablegen mit). Reserve-Munition sind lose Munitions-Items im Beutel.
+
+### 3.2 Wer entscheidet was (Server-Autorität)
+
+| Ablauf | Client (besitzender Spieler) | Server |
+|---|---|---|
+| Schießen | Eingabe, sofortiger Mündungsblitz/Ton/Rückstoß lokal (nur Kosmetik), `Server_Fire(Origin, Direction, Seed)` | Prüft: lebt, Waffe gezogen, nicht beim Nachladen, Feuerrate, Munition, `Origin` nah genug am Server-Pawn (Toleranz). Streuung mit `Seed` auf dem Server berechnet. Trace, `ApplyPointDamage`, Munition abziehen, Lärm melden |
+| Treffer-Rückmeldung | Trefferkreuz, Blut | `Client_HitConfirm` an den Schützen, `Multicast_ImpactFX` (Einschlag, Blut) für alle, Aufruf unzuverlässig |
+| Nachladen | Eingabe, Animation | `Server_Reload` startet einen Timer (kein Tick), danach Munition umbuchen; Abbruch bei Waffenwechsel, Sprint, Schaden |
+| Zielen (ADS) | lokal | repliziertes Byte/Bool am Character (`OnRep`) für fremde Animationen |
+| Waffe ziehen/wechseln | Eingabe | `Server_EquipWeapon`, Zustand repliziert (`OnRep_ActiveWeapon`) |
+| Nahkampf | Eingabe, Animation | `Server_Melee`: Ausdauer prüfen und abziehen, Sweep auf dem Server, Schaden, Multicast für Treffer-FX |
+| Schaden | – | nur Server (`UAshfallHealthComponent`) |
+
+Lag-Ausgleich: Phase 1 ohne Rückspulen. Der Server nutzt die aktuellen Positionen der Ziele. Das ist für 2–4 Spieler im LAN/Steam mit Zombies (langsam) ausreichend und bleibt als Punkt in "Bekannte Grenzen".
+
+### 3.3 Lärm
+
+Eine API: `AshfallNoise::Report(World, Location, FGameplayTag Kind, AActor* Source, float LoudnessScale = 1)`. Sie schlägt `Kind` im `DA_NoiseProfile` nach (Reichweite in cm, Lautstärke), ruft `UAISense_Hearing::ReportNoiseEvent` und zeichnet im Debug-Modus einen Kreis. Nur der Server ruft sie auf. Quellen in M4:
+
+| Tag | Quelle | Startwert Reichweite |
+|---|---|---|
+| `Noise.Gunshot.Pistol` / `.Smg` | Schuss (Waffen-Item legt den Tag fest) | 3000 / 4500 cm |
+| `Noise.Reload` | Nachladen | 600 cm |
+| `Noise.Melee` | Nahkampfschlag | 500 cm |
+| `Noise.Footstep.Sprint` | Sprint, per Timer alle 0,4 s, nicht pro Tick | 900 cm |
+| `Noise.Item.Drop` | Item fallen lassen (aus M3b) | 300 cm |
+
+Zahlen sind Startwerte im Daten-Asset und werden im PIE abgestimmt. Zombies (M5) hören dieselben Events. In M4 sieht man den Lärm über den Debug-Kreis und über Alpha-Gegner, die `UAISense_Hearing` schon nutzen.
+
+### 3.4 Gesundheit, Downed, Tod
+
+```
+Alive --(Health <= 0, Mitspieler lebt)--> Downed --(BleedOutSeconds um)--> Dead
+Downed --(Revive fertig)--> Alive (ReviveHealth)
+Alive --(Health <= 0, kein Mitspieler mehr frei)--> Dead
+Dead --> Tod-Tasche (M3c), Zuschauer-Kamera
+```
+
+- Übergänge macht nur der Server, im `UAshfallHealthComponent`/`AAshfallPlayerState::SetLifeState`. `LifeState` ist schon repliziert.
+- **Downed:** Kriechen mit stark reduziertem Tempo, keine Waffe, kein Inventar, Verblutungs-Timer (`BleedOutSeconds`, Server-Timer). Der Timer-Stand wird repliziert (Endzeit), damit alle Clients eine Anzeige zeichnen.
+- **Revive:** Mitspieler hält `E` auf dem Gestürzten (Hold-Interaktion neu im Interact-Interface). Server prüft Abstand und Lebendigkeit beider, zählt `ReviveSeconds` per Timer, bricht ab bei Schaden/Abstand. Fertig: Alive mit `ReviveHealthShare` der Maximalgesundheit.
+- **Verbrauch:** konfigurierbar, ob ein Verbandsitem aus dem Beutel des Helfers verbraucht wird (Standard: ja, `Item.Medical`-Tag). Entscheidung in Abschnitt 9.
+- **Friendly Fire:** Faktor `FriendlyFireScale` (0 = aus, 1 = voll), Standard 0,5, in `UAshfallCombatSettings`. Das `Team`-Feld besteht bereits.
+
+### 3.5 UI (nur Anzeige, keine Logik)
+
+Munition (Magazin/Reserve) und Waffenname am unteren Rand, Trefferkreuz, Downed-Overlay mit Timer, Revive-Fortschrittsbalken für Helfer und Gestürzten, Namensschild "Downed" über dem Mitspieler. Alles aus Code gezeichnet wie der Inventar-Screen. Texte Englisch.
+
+## 4. Abhängigkeiten und Reihenfolge
+
+```
+M4a Health-Umbau  ->  M4b Schusswaffen  ->  M4c Lärm
+                  \->  M4e Downed/Revive      M4d Nahkampf (nach M4b)
+M4f Test-Gegner (parallel ab M4b)   M4g Aufräumen/Doku am Schluss
+```
+
+## 5. Arbeitspakete (jedes für sich baubar und im 2-Spieler-PIE testbar)
+
+- [ ] **M4a – Gesundheit und Lebenszustand.** `Health` bekommt `OnRep` und `OnHealthChanged`; Tick nur bei aktivem Regen; `UAshfallCombatSettings`; Friendly-Fire-Faktor im `ApplyDamage`-Pfad; `LifeState` folgt der Gesundheit (nur Alive/Dead, Downed folgt in M4e). Tod-Tasche läuft beim Übergang nach Dead. Test: `Ashfall.DebugDamage <Spieler> <Menge>` auf Host und Client, Gesundheit auf beiden Seiten gleich.
+- [ ] **M4b – Replizierte Schusswaffen.** `UAshfallFirearmComponent` am `AAshfallCharacter`; Waffenwerte als Felder im Item-Asset; Ziehen/Wechseln/Wegstecken (Slots Pistole, Primär); `Server_Fire`, Streuung mit Seed, Feuerrate, Kopfschuss; Magazin im Item-Stack, Nachladen aus losen Munitions-Items; `Client_HitConfirm`, `Multicast_ImpactFX`; Zielen repliziert; HUD (Munition, Trefferkreuz). Alpha-Waffenmodelle und -Animationen werden wiederverwendet, die Logik nicht.
+- [ ] **M4c – Lärm.** `AshfallNoise::Report`, `DA_NoiseProfile`, Quellen aus Abschnitt 3.3, Debug-Kreise (`Ashfall.DebugNoise 1`), Lärm-Tags in `DefaultGameplayTags.ini`.
+- [ ] **M4d – Nahkampf.** `UAshfallMeleeComponent`, ein Platzhalter-Nahkampfitem (z. B. Brecheisen, Würfelmesh), Schlag auf der Maustaste, Ausdauerkosten aus den Vitals, Server-Sweep, Rückstoß/Stagger-Hook für M5. Die Klasse wird so gebaut, dass Zombies (M5) denselben Schadenspfad nutzen.
+- [ ] **M4e – Downed und Revive.** Zustand, Kriechen, Verblutungs-Timer, Hold-Interaktion, Abbruchregeln, HUD, Übergang nach Dead, Zuschauer-Kamera auf Mitspieler. Sonderfall "alle Spieler Downed/Dead": einfache Game-Over-Meldung und Neustart-Taste (Details in Abschnitt 9).
+- [ ] **M4f – Test-Gegner.** `AAshfallTrainingDummy`: Schießscheibe mit Gesundheit, schlägt auf Server-Timer nach dem nächsten Spieler (macht Schaden und Lärm). Nur zum Testen von Treffer, Downed und Revive; wird in M5 durch Zombies ersetzt.
+- [ ] **M4g – Aufräumen und Doku.** `Tools/Scripts/Make-CombatTest.py` (Test-Level mit Dummys), Test-Protokoll, Milestone-Status, Roadmap. Alpha-`UAshfallWeaponComponent` bleibt, bis M5 die Alpha-Gegner ersetzt hat; Eintrag in `FORGOTTENISLAND_IMPORT.md`.
+
+## 6. Editor-Verdrahtung (Entwurf, wird mit dem Bau genau)
+
+1. Projekteinstellungen > Ashfall Combat: Friendly Fire, Verblutungszeit, Revive-Zeit, Lärm-Profil zuweisen.
+2. `DA_Item_Pistol` / `DA_Item_SMG`: Waffenwerte prüfen (Schaden, Magazin, Kaliber, Lärm-Tag).
+3. `BP_AshfallCharacter`: nichts nötig, Komponenten kommen aus dem C++-Konstruktor.
+4. Test-Level `L_Test_Combat` entsteht per Skript, kein Handbau.
+
+## 7. PIE-Abnahme (Entwurf für Orhan, 2 Spieler, Listen-Server)
+
+| # | Schritt | Erwartet |
+|---|---|---|
+| 1 | Beide Spieler bekommen Pistole + Munition (`Ashfall.DebugGiveItem`) | Waffe im Beutel, Munition zählt |
+| 2 | Spieler 1 zieht die Pistole, zielt, schießt auf eine Schießscheibe | Treffer auf beiden Bildschirmen, Trefferkreuz nur bei Spieler 1, Munition sinkt |
+| 3 | Spieler 2 beobachtet Spieler 1 | sieht Waffe, Zielhaltung, Mündungsfeuer, Einschlag |
+| 4 | Nachladen mit `R` | dauert, Munition wandert ins Magazin; Weglaufen im Sprint bricht ab |
+| 5 | Schuss in der Nähe des Trainings-Dummys | Dummy dreht sich zur Lärmquelle (Debug-Kreis sichtbar) |
+| 6 | Nahkampfschlag auf Dummy | Schaden, kostet Ausdauer |
+| 7 | Dummy schlägt Spieler 1 auf 0 Gesundheit | Spieler 1 liegt Downed, Timer sichtbar bei beiden |
+| 8 | Spieler 2 hält `E` auf Spieler 1 | Balken füllt sich, Spieler 1 steht mit wenig Gesundheit auf |
+| 9 | Spieler 1 wieder Downed, niemand hilft | nach Ablauf tot, Tod-Tasche liegt da, Spieler 2 öffnet sie |
+| 10 | Friendly Fire: Spieler 2 schießt Spieler 1 an | halber Schaden (Standard) |
+| 11 | Logs durchsuchen | kein `Accessed None`, keine `LogAshfall`-Warnungen |
+
+3–4-Spieler-Test: Schritte 2, 7, 8 mit Host + 3 Clients.
+
+## 8. Bekannte Grenzen (bewusst)
+
+- Kein Lag-Ausgleich (Rückspulen) in Phase 1, nur Abstandsprüfung des Schussursprungs.
+- Waffenmodelle, Animationen, Sounds kommen aus dem Alpha-Bestand; keine neue Kunst in M4.
+- Kein Wetter-/Sicht-Einfluss auf Hören (M5/Track A).
+- Keine Magazine als eigene Items (Kugeln stehen in der Waffe, Reserve als lose Munition).
+
+## 9. Offene Entscheidungen für Orhan (bitte vor dem Bau beantworten)
+
+1. **Tod und Wiedereinstieg:** Wenn ein Spieler endgültig stirbt, ist er Zuschauer bis die Gruppe tot ist, oder kommt er nach einer Zeit am Startpunkt zurück (ohne Ausrüstung, Tod-Tasche liegt dort)? *Vorschlag: Zuschauer, bis ein Mitspieler ihn an einem Lagerfeuer/Bett zurückholt (M6) – bis dahin Respawn nach 60 s am Start.*
+2. **Downed:** Verblutungszeit (Vorschlag 60 s), Revive-Dauer (Vorschlag 6 s), verbraucht Revive ein Verband-Item (Vorschlag ja)?
+3. **Downed bei Alleinspiel:** Allein gibt es keinen Helfer. Vorschlag: sofort Dead, wenn kein anderer Spieler lebt (kein Downed).
+4. **Friendly Fire:** Standard 50 %? (Einstellbar, Vorschlag 0,5.)
+5. **Nahkampfwaffe für den Anfang:** Brecheisen, Baseballschläger oder Messer? (Vorschlag Brecheisen, schwer und langsam, passt zum Ton.)
+6. **Magazine:** Reicht für M4 "Kugeln in der Waffe + lose Munition"? Eigene Magazin-Items würden M4b etwa um die Hälfte vergrößern. *Vorschlag: nein, später.*
+7. **Ziel-Perspektive:** Bleibt die Over-Shoulder-Kamera mit Mausrad (Alpha) für das Zielen, oder soll ADS in die Ego-Perspektive wechseln? *Vorschlag: Over-Shoulder bleibt.*
+
+## 10. Definition of Done (gesamt M4)
+
+- [ ] M4a Gesundheit/Lebenszustand repliziert
+- [ ] M4b Schusswaffen server-autoritativ, Host und Client gleich
+- [ ] M4c Lärm-API mit Daten-Asset und Debug-Kreisen
+- [ ] M4d Nahkampf
+- [ ] M4e Downed, Revive, Tod, Zuschauer
+- [ ] M4f Test-Gegner
+- [ ] 2-Spieler- und 3–4-Spieler-PIE-Test, Testprotokoll aktualisiert, Roadmap und diese Datei auf "erledigt"
