@@ -89,3 +89,7 @@ Thumbs.db
 # Raw / unreviewed source data (large, legal status unclear) - back up locally or in cloud
 ExternalAssets/AI_Raw/
 ExternalAssets/Audio_Raw/
+
+# Python bytecode (Blender tool scripts)
+__pycache__/
+*.pyc
