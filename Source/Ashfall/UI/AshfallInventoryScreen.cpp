@@ -247,6 +247,16 @@ void UAshfallInventoryScreen::BuildMenu(const FDrag& Item, const FVector2D& At)
 		const EAshfallEquipSlot Where = Item.Slot;
 		Menu.Add({ FText::FromString(TEXT("Ablegen")), true, [Bag, Where] { if (Bag.IsValid()) { Bag->Server_UnequipItem(Where); } } });
 	}
+	if (!Item.bFromSlot)
+	{
+		const int32 Count = Item.Stack.Count;
+		if (Count > 1)
+		{
+			Menu.Add({ FText::FromString(TEXT("Eins wegwerfen")), true, [Bag, Id] { if (Bag.IsValid()) { Bag->Server_DropItem(Id, 1); } } });
+		}
+		const FString All = Count > 1 ? TEXT("Alle wegwerfen") : TEXT("Wegwerfen");
+		Menu.Add({ FText::FromString(All), true, [Bag, Id, Count] { if (Bag.IsValid()) { Bag->Server_DropItem(Id, Count); } } });
+	}
 	if (Menu.IsEmpty())
 	{
 		Menu.Add({ FText::FromString(TEXT("Keine Aktion möglich")), false, TFunction<void()>() });

@@ -3,6 +3,7 @@
 #include "Combat/AshfallHealthComponent.h"
 #include "Core/AshfallGameState.h"
 #include "Core/AshfallLog.h"
+#include "Inventory/AshfallInventoryComponent.h"
 #include "Player/AshfallPlayerState.h"
 #include "UI/AshfallMoodleWidget.h"
 
@@ -38,12 +39,14 @@ void UAshfallSurvivalStatsComponent::GetLifetimeReplicatedProps(TArray<FLifetime
 	DOREPLIFETIME_CONDITION(UAshfallSurvivalStatsComponent, Thirst, COND_OwnerOnly);
 	DOREPLIFETIME_CONDITION(UAshfallSurvivalStatsComponent, Stamina, COND_OwnerOnly);
 	DOREPLIFETIME_CONDITION(UAshfallSurvivalStatsComponent, bExhausted, COND_OwnerOnly);
+	DOREPLIFETIME_CONDITION(UAshfallSurvivalStatsComponent, CarryCapacityBonusKg, COND_OwnerOnly);
 }
 
 void UAshfallSurvivalStatsComponent::BeginPlay()
 {
 	Super::BeginPlay();
 	Health = GetOwner()->FindComponentByClass<UAshfallHealthComponent>();
+	Inventory = GetOwner()->FindComponentByClass<UAshfallInventoryComponent>();
 
 	const UAshfallVitalsSettings* Settings = UAshfallVitalsSettings::Get();
 	if (GetOwner()->HasAuthority())
@@ -88,6 +91,54 @@ float UAshfallSurvivalStatsComponent::GetSeverity(EAshfallItemStat Stat) const
 	return 0.f;
 }
 
+bool UAshfallSurvivalStatsComponent::CanSprint() const
+{
+	const UAshfallVitalsSettings* Settings = UAshfallVitalsSettings::Get();
+	const bool bBlockedByLoad = Settings->bBlockSprintWhenFullyOverloaded && GetBurdenSeverity() >= 1.f;
+	return !bExhausted && Stamina > 0.f && !bBlockedByLoad;
+}
+
+float UAshfallSurvivalStatsComponent::GetCarryCapacityKg() const
+{
+	static constexpr float MinCapacityKg = 1.f;
+	return FMath::Max(UAshfallVitalsSettings::Get()->CarryCapacityKg + CarryCapacityBonusKg, MinCapacityKg);
+}
+
+float UAshfallSurvivalStatsComponent::GetBurdenSeverity() const
+{
+	if (!Inventory)
+	{
+		return 0.f;
+	}
+	const UAshfallVitalsSettings* Settings = UAshfallVitalsSettings::Get();
+	const float Over = Inventory->GetWeight() - GetCarryCapacityKg();
+	return FMath::Clamp(Over / FMath::Max(Settings->OverloadRangeKg, KINDA_SMALL_NUMBER), 0.f, 1.f);
+}
+
+float UAshfallSurvivalStatsComponent::GetBurdenSpeedFactor() const
+{
+	return FMath::Lerp(1.f, UAshfallVitalsSettings::Get()->OverloadMinSpeedFactor, GetBurdenSeverity());
+}
+
+bool UAshfallSurvivalStatsComponent::GetBurdenMoodle(FAshfallMoodleTier& OutTier) const
+{
+	if (const FAshfallMoodleTier* Tier = UAshfallVitalsSettings::Get()->FindBurdenTier(GetBurdenSeverity()))
+	{
+		OutTier = *Tier;
+		return true;
+	}
+	return false;
+}
+
+void UAshfallSurvivalStatsComponent::SetCarryCapacityBonus(float BonusKg)
+{
+	if (GetOwner()->HasAuthority())
+	{
+		CarryCapacityBonusKg = BonusKg;   // negative is fine (an injury could lower it); GetCarryCapacityKg keeps a floor
+		OnCapacityChanged.Broadcast();
+	}
+}
+
 bool UAshfallSurvivalStatsComponent::GetMoodle(EAshfallItemStat Stat, FAshfallMoodleTier& OutTier) const
 {
 	if (const FAshfallMoodleTier* Tier = UAshfallVitalsSettings::Get()->FindTier(Stat, GetSeverity(Stat)))
@@ -114,12 +165,10 @@ float UAshfallSurvivalStatsComponent::GetRegenFactor() const
 	const UAshfallVitalsSettings* Settings = UAshfallVitalsSettings::Get();
 	const float Worst = FMath::Max(GetSeverity(EAshfallItemStat::Hunger), GetSeverity(EAshfallItemStat::Thirst));
 	const float Start = Settings->RegenPenaltyStartSeverity;
-	if (Worst <= Start)
-	{
-		return 1.f;
-	}
-	const float Alpha = FMath::Clamp((Worst - Start) / FMath::Max(1.f - Start, KINDA_SMALL_NUMBER), 0.f, 1.f);
-	return FMath::Lerp(1.f, Settings->MinRegenFactor, Alpha);
+	const float Alpha = Worst <= Start ? 0.f : FMath::Clamp((Worst - Start) / FMath::Max(1.f - Start, KINDA_SMALL_NUMBER), 0.f, 1.f);
+	const float NeedsFactor = FMath::Lerp(1.f, Settings->MinRegenFactor, Alpha);
+	const float LoadFactor = FMath::Lerp(1.f, Settings->OverloadMinRegenFactor, GetBurdenSeverity());
+	return NeedsFactor * LoadFactor;
 }
 
 void UAshfallSurvivalStatsComponent::SetExhausted(bool bNew)
@@ -265,6 +314,11 @@ void UAshfallSurvivalStatsComponent::OnRep_Vitals()
 	OnVitalsChanged.Broadcast();
 }
 
+void UAshfallSurvivalStatsComponent::OnRep_CarryBonus()
+{
+	OnCapacityChanged.Broadcast();
+}
+
 void UAshfallSurvivalStatsComponent::OnRep_Exhausted()
 {
 	OnExhaustedChanged.Broadcast();
@@ -355,6 +409,25 @@ static FAutoConsoleCommandWithWorldAndArgs GDebugSetVital(
 		if (UAshfallSurvivalStatsComponent* Stats = FindStats(World, Args[0]))
 		{
 			Stats->DebugSetVital(Stat, FCString::Atof(*Args[2]));
+			return;
+		}
+		UE_LOG(LogAshfall, Warning, TEXT("No player with a pawn named '%s'."), *Args[0]);
+	}));
+
+// Ashfall.DebugSetCarryBonus <PlayerName|Index> <Kg>   e.g. -15 lowers the capacity from 25 to 10 kg
+static FAutoConsoleCommandWithWorldAndArgs GDebugSetCarryBonus(
+	TEXT("Ashfall.DebugSetCarryBonus"),
+	TEXT("Server only. Usage: Ashfall.DebugSetCarryBonus <PlayerName|Index> <Kg>"),
+	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+	{
+		if (!World || World->GetNetMode() == NM_Client || Args.Num() < 2)
+		{
+			UE_LOG(LogAshfall, Warning, TEXT("Usage (server only): Ashfall.DebugSetCarryBonus <PlayerName|Index> <Kg>"));
+			return;
+		}
+		if (UAshfallSurvivalStatsComponent* Stats = FindStats(World, Args[0]))
+		{
+			Stats->SetCarryCapacityBonus(FCString::Atof(*Args[1]));
 			return;
 		}
 		UE_LOG(LogAshfall, Warning, TEXT("No player with a pawn named '%s'."), *Args[0]);

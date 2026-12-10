@@ -39,6 +39,8 @@ public:
 
 	/** The tier shown for a stat at this severity, or nullptr when the player is fine. */
 	const FAshfallMoodleTier* FindTier(EAshfallItemStat Stat, float Severity) const;
+	/** The burden moodle tier for this severity (0 = within capacity, 1 = fully overloaded), or nullptr. */
+	const FAshfallMoodleTier* FindBurdenTier(float Severity) const;
 
 	// ---- Timing ----
 	/** How often the server updates hunger, thirst and stamina (a timer, not tick). */
@@ -71,9 +73,23 @@ public:
 	/** Sprint only costs stamina while the character moves faster than this (cm/s). */
 	UPROPERTY(Config, EditAnywhere, Category = "Stamina", meta = (ClampMin = "0")) float SprintMinSpeed = 150.f;
 
+	// ---- Carrying ----
+	/** Weight in kg a player carries without any disadvantage. Strength raises this later (see the stats component). */
+	UPROPERTY(Config, EditAnywhere, Category = "Carrying", meta = (ClampMin = "1")) float CarryCapacityKg = 25.f;
+	/** Kg above the capacity until the burden is at its worst (burden severity 1). */
+	UPROPERTY(Config, EditAnywhere, Category = "Carrying", meta = (ClampMin = "0.1")) float OverloadRangeKg = 15.f;
+	/** Walk and sprint speed factor at full burden (it falls linearly from 1 at the capacity). */
+	UPROPERTY(Config, EditAnywhere, Category = "Carrying", meta = (ClampMin = "0.1", ClampMax = "1")) float OverloadMinSpeedFactor = 0.55f;
+	/** Stamina regeneration factor at full burden (it falls linearly from 1 at the capacity). */
+	UPROPERTY(Config, EditAnywhere, Category = "Carrying", meta = (ClampMin = "0", ClampMax = "1")) float OverloadMinRegenFactor = 0.4f;
+	/** At full burden the player can no longer sprint. */
+	UPROPERTY(Config, EditAnywhere, Category = "Carrying") bool bBlockSprintWhenFullyOverloaded = true;
+
 	// ---- Moodles ----
 	UPROPERTY(Config, EditAnywhere, Category = "Moodles") TArray<FAshfallMoodleTier> HealthTiers;
 	UPROPERTY(Config, EditAnywhere, Category = "Moodles") TArray<FAshfallMoodleTier> HungerTiers;
 	UPROPERTY(Config, EditAnywhere, Category = "Moodles") TArray<FAshfallMoodleTier> ThirstTiers;
 	UPROPERTY(Config, EditAnywhere, Category = "Moodles") TArray<FAshfallMoodleTier> StaminaTiers;
+	/** Severity here is the burden: 0 = within the capacity, 1 = capacity plus the overload range. */
+	UPROPERTY(Config, EditAnywhere, Category = "Moodles") TArray<FAshfallMoodleTier> BurdenTiers;
 };

@@ -69,14 +69,16 @@ void AAshfallCharacter::BeginPlay()
 	ApplyFlashlightTuning();
 	ApplyFlashlightState();
 	ApplySpeed(false);
-	if (Inventory && HasAuthority())
+	if (Inventory)
 	{
+		// server: all changes; owning client: when a change arrives (its own movement prediction needs the load too)
 		Inventory->OnChanged.AddUniqueDynamic(this, &AAshfallCharacter::HandleInventoryChanged);
 	}
 	if (SurvivalStats)
 	{
 		// the server drops sprint when stamina runs dry; the owner follows through replication
 		SurvivalStats->OnExhaustedChanged.AddUniqueDynamic(this, &AAshfallCharacter::HandleExhaustedChanged);
+		SurvivalStats->OnCapacityChanged.AddUniqueDynamic(this, &AAshfallCharacter::HandleExhaustedChanged);   // the speed depends on it too
 	}
 	RebuildHeadBones();
 	if (USkeletalMeshComponent* MeshComponent = GetMesh())
@@ -169,7 +171,7 @@ void AAshfallCharacter::Server_SetSprinting_Implementation(bool bSprint)
 
 void AAshfallCharacter::HandleExhaustedChanged()
 {
-	// Dry: walk. Recovered while the key is still held: sprint again.
+	// Dry: walk. Recovered while the key is still held: sprint again. (Also runs when the carry capacity changes.)
 	ApplySpeed(bSprintRequested);
 }
 
@@ -178,7 +180,8 @@ void AAshfallCharacter::ApplySpeed(bool bSprint)
 	if (UCharacterMovementComponent* Movement = GetCharacterMovement())
 	{
 		const bool bAllowed = bSprint && (!SurvivalStats || SurvivalStats->CanSprint());
-		Movement->MaxWalkSpeed = bAllowed ? SprintSpeed : WalkSpeed;
+		const float Burden = SurvivalStats ? SurvivalStats->GetBurdenSpeedFactor() : 1.f;
+		Movement->MaxWalkSpeed = (bAllowed ? SprintSpeed : WalkSpeed) * Burden;
 		Movement->JumpZVelocity = JumpVelocity;
 	}
 }
@@ -203,8 +206,11 @@ void AAshfallCharacter::RequestToggleFlashlight()
 
 void AAshfallCharacter::HandleInventoryChanged()
 {
+	// a heavier or lighter load changes the speed (server, and the owner who predicts its own movement)
+	ApplySpeed(bSprintRequested);
+
 	// server: the light goes out when the flashlight is put away
-	if (bFlashlightOn && !HasFlashlightEquipped())
+	if (HasAuthority() && bFlashlightOn && !HasFlashlightEquipped())
 	{
 		bFlashlightOn = false;
 		ApplyFlashlightState();

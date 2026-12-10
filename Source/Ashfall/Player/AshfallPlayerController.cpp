@@ -16,9 +16,11 @@
 #include "Inventory/AshfallInventoryComponent.h"
 #include "Inventory/AshfallItemDefinition.h"
 #include "UI/AshfallInventoryScreen.h"
+#include "UI/AshfallAimPromptWidget.h"
 
 #if !UE_BUILD_SHIPPING
 #include "DrawDebugHelpers.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "Engine/Engine.h"
 #include "EngineUtils.h"
 #include "HAL/IConsoleManager.h"
@@ -96,6 +98,12 @@ void AAshfallPlayerController::BeginPlay()
 		return;
 	}
 	ApplyMappingContext(TEXT("BeginPlay"));
+	PromptWidget = CreateWidget<UAshfallAimPromptWidget>(this, UAshfallAimPromptWidget::StaticClass());
+	if (PromptWidget)
+	{
+		PromptWidget->SetVisibility(ESlateVisibility::HitTestInvisible);
+		PromptWidget->AddToViewport(15);
+	}
 	if (HUDWidgetClass)
 	{
 		HUDWidget = CreateWidget<UUserWidget>(this, HUDWidgetClass);
@@ -120,6 +128,11 @@ void AAshfallPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 		HUDWidget = nullptr;
 	}
 	CloseInventory();
+	if (PromptWidget)
+	{
+		PromptWidget->RemoveFromParent();
+		PromptWidget = nullptr;
+	}
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -365,6 +378,17 @@ void AAshfallPlayerController::AshfallInvEquip(int32 ItemId, int32 Slot)
 	}
 }
 
+void AAshfallPlayerController::AshfallInvDrop(int32 ItemId, int32 Count)
+{
+	if (const AAshfallCharacter* Body = GetAshfallCharacter())
+	{
+		if (UAshfallInventoryComponent* Inventory = Body->FindComponentByClass<UAshfallInventoryComponent>())
+		{
+			Inventory->Server_DropItem(ItemId, Count);
+		}
+	}
+}
+
 void AAshfallPlayerController::AshfallInvUnequip(int32 Slot)
 {
 	if (const AAshfallCharacter* Body = GetAshfallCharacter())
@@ -419,6 +443,11 @@ void AAshfallPlayerController::DrawDebugOverlay()
 		}
 		if (const UAshfallInventoryComponent* Bag = Other->IsLocallyControlled() ? Other->FindComponentByClass<UAshfallInventoryComponent>() : nullptr)
 		{
+			VitalsText += FString::Printf(TEXT("\nfocus: %s"), *GetNameSafe(Other->GetFocusedInteractable()));
+			if (const UCharacterMovementComponent* Movement = Other->GetCharacterMovement())
+			{
+				VitalsText += FString::Printf(TEXT("\nspeed: %.0f (max walk %.0f)"), Other->GetVelocity().Size2D(), Movement->MaxWalkSpeed);
+			}
 			VitalsText += FString::Printf(TEXT("\nbag: %d stacks, %.1f kg"), Bag->GetItems().Num(), Bag->GetWeight());
 			for (int32 SlotIndex = 0; SlotIndex < static_cast<int32>(EAshfallEquipSlot::Count); ++SlotIndex)
 			{

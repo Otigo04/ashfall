@@ -6,7 +6,7 @@ Kritischer Pfad: M1 -> M2 -> M3 -> M4 -> M5. Jeder Meilenstein ist erst fertig, 
 |---|---|---|---|---|---|
 | M1 | Projekt-Setup | - | S | Leeres C++-Projekt, Listen Server (ohne Session), World Partition, Streaming-Source pro Spieler | in Arbeit |
 | M2 | Framework und Testlevel | M1 | S | 5 Framework-Klassen, 2 Spieler im Testlevel | erledigt |
-| M3 | Vitals, Inventar, Interaktion | M2 | L | Survival-Schleife, Loot-Container mit Server-Lock | in Arbeit (M3.0 Items, M3a Vitals gebaut) |
+| M3 | Vitals, Inventar, Interaktion | M2 | L | Survival-Schleife, Loot-Container mit Server-Lock | in Arbeit (M3.0 Items, M3a Vitals, M3b Inventar/Ausruestung/Tragelast gebaut; M3c Container + Tod-Tasche offen) |
 | M4 | Kampf und Laerm-Events | M3 | M | Nah-/Fernkampf, Downed/Revive, Noise | offen |
 | M5 | Zombie-KI | M4 | L | Zombies hoeren, sehen, jagen (Server) | offen |
 | M6 | Basisbau | M3 | L | Snapping, Server-Validierung, Strukturintegritaet | offen |

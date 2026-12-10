@@ -1,17 +1,41 @@
 #include "Inventory/AshfallItemPickup.h"
+#include "Core/AshfallCollision.h"
+#include "Core/AshfallLog.h"
 #include "Inventory/AshfallItemDefinition.h"
 
+#include "Components/BoxComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "Net/UnrealNetwork.h"
 
 AAshfallItemPickup::AAshfallItemPickup()
 {
 	PrimaryActorTick.bCanEverTick = false;
+	bReplicates = true;
 	Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 	SetRootComponent(Root);
+
+	AimBox = CreateDefaultSubobject<UBoxComponent>(TEXT("AimBox"));
+	AimBox->SetupAttachment(Root);
+	AimBox->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+	AimBox->SetCollisionResponseToAllChannels(ECR_Ignore);
+	AimBox->SetCollisionResponseToChannel(ASHFALL_TRACE_INTERACT, ECR_Block);
+	AimBox->SetGenerateOverlapEvents(false);
+	AimBox->SetCanEverAffectNavigation(false);
+}
+
+void AAshfallItemPickup::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(AAshfallItemPickup, Stack);
+}
+
+void AAshfallItemPickup::OnRep_Stack()
+{
+	BuildVisual();   // does nothing when it is already built
 }
 
 void AAshfallItemPickup::BeginPlay()
@@ -57,6 +81,11 @@ void AAshfallItemPickup::BuildVisual()
 	// sit the lowest point on the floor
 	const FBoxSphereBounds Bounds = Visual->CalcBounds(FTransform(Lay, FVector::ZeroVector, Scale));
 	Visual->SetRelativeLocation(FVector(-Bounds.Origin.X, -Bounds.Origin.Y, Bounds.BoxExtent.Z - Bounds.Origin.Z + 0.3f));
+
+	// the aim box wraps the look (the meshes themselves have no collision), never smaller than MinAimExtentCm
+	const FVector Extent = Bounds.BoxExtent.ComponentMax(FVector(MinAimExtentCm));
+	AimBox->SetBoxExtent(Extent);
+	AimBox->SetRelativeLocation(FVector(0.f, 0.f, Extent.Z));
 
 	// lids and caps ride on the body at their pivot
 	for (const FAshfallItemPart& Part : Stack.Item->WorldParts)
@@ -105,12 +134,63 @@ AAshfallItemPickup* AAshfallItemPickup::SpawnCarried(const FAshfallItemStack& St
 	const FTransform At(Body->GetComponentLocation());
 	AAshfallItemPickup* Pickup = World->SpawnActorDeferred<AAshfallItemPickup>(StaticClass(), At, nullptr, nullptr,
 		ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+	Pickup->SetReplicates(false);   // the carrier body is local
 	Pickup->Stack = Stack;
 	Pickup->CarrierBody = Body;
 	Pickup->CarrierMesh = Mesh;
 	Pickup->FinishSpawning(At);
 	Pickup->AttachToComponent(Body, FAttachmentTransformRules::KeepWorldTransform);
 	return Pickup;
+}
+
+FText AAshfallItemPickup::GetInteractionPrompt_Implementation() const
+{
+	if (!Stack.IsValid())
+	{
+		return FText::GetEmpty();
+	}
+	const FText Name = Stack.Item->DisplayName;
+	return Stack.Count > 1
+		? FText::Format(NSLOCTEXT("Ashfall", "PickupPromptMany", "{0} x{1} aufheben"), Name, FText::AsNumber(Stack.Count))
+		: FText::Format(NSLOCTEXT("Ashfall", "PickupPrompt", "{0} aufheben"), Name);
+}
+
+bool AAshfallItemPickup::CanInteract_Implementation(const APawn* Interactor) const
+{
+	return Stack.IsValid() && IsValid(Interactor) && Interactor->FindComponentByClass<UAshfallInventoryComponent>() != nullptr;
+}
+
+void AAshfallItemPickup::Interact_Implementation(APawn* Interactor)
+{
+	if (!HasAuthority() || !Stack.IsValid() || !IsValid(Interactor))
+	{
+		return;
+	}
+	UAshfallInventoryComponent* Bag = Interactor->FindComponentByClass<UAshfallInventoryComponent>();
+	if (!Bag)
+	{
+		return;
+	}
+	const int32 Before = Stack.Count;
+	const int32 Left = Bag->Add(Stack);
+	if (Left <= 0)
+	{
+		Destroy();   // everything went into the bag; clients lose the actor through replication
+	}
+	else if (Left < Before)
+	{
+		Stack.Count = Left;   // part of it fit: the rest stays lying here
+		ForceNetUpdate();
+	}
+	else
+	{
+		UE_LOG(LogAshfall, Log, TEXT("%s: the bag of '%s' has no room for it."), *GetName(), *GetNameSafe(Interactor));
+	}
+}
+
+FGameplayTag AAshfallItemPickup::GetInteractionTag_Implementation() const
+{
+	return FGameplayTag::RequestGameplayTag(FName(TEXT("Interaction.Pickup")), false);
 }
 
 void AAshfallItemPickup::Consume()

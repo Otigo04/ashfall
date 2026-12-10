@@ -31,13 +31,22 @@ int32 UAshfallMoodleWidget::NativePaint(const FPaintArgs& Args, const FGeometry&
 
 	// stack grows upwards from the lower left corner
 	double Y = Size.Y - Margin - TileHeight;
+	TArray<FAshfallMoodleTier> Shown;
 	for (const EAshfallItemStat Stat : Order)
 	{
 		FAshfallMoodleTier Tier;
-		if (!Source->GetMoodle(Stat, Tier))
+		if (Source->GetMoodle(Stat, Tier))
 		{
-			continue;
+			Shown.Add(Tier);
 		}
+	}
+	FAshfallMoodleTier Burden;
+	if (Source->GetBurdenMoodle(Burden))
+	{
+		Shown.Add(Burden);
+	}
+	for (const FAshfallMoodleTier& Tier : Shown)
+	{
 		const FString Label = Tier.Label.ToString();
 		const FVector2D Extent = Measure->Measure(Label, Font);
 		const FVector2D At(Margin, Y);

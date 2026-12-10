@@ -30,32 +30,45 @@ UAshfallVitalsSettings::UAshfallVitalsSettings()
 	StaminaTiers = {
 		MakeTier(0.70f, NSLOCTEXT("Ashfall", "StaminaMild", "Außer Atem"), Mild),
 		MakeTier(0.90f, NSLOCTEXT("Ashfall", "StaminaBad", "Erschöpft"), Bad) };
+	BurdenTiers = {
+		MakeTier(0.01f, NSLOCTEXT("Ashfall", "BurdenMild", "Schwer beladen"), Mild),
+		MakeTier(0.50f, NSLOCTEXT("Ashfall", "BurdenBad", "\u00dcberladen"), Bad),
+		MakeTier(1.00f, NSLOCTEXT("Ashfall", "BurdenWorst", "V\u00f6llig \u00fcberladen"), Worst) };
 	HealthTiers = {
 		MakeTier(0.25f, NSLOCTEXT("Ashfall", "HealthMild", "Leicht verletzt"), Mild),
 		MakeTier(0.50f, NSLOCTEXT("Ashfall", "HealthBad", "Verletzt"), Bad),
 		MakeTier(0.75f, NSLOCTEXT("Ashfall", "HealthWorst", "Schwer verletzt"), Worst) };
 }
 
-const FAshfallMoodleTier* UAshfallVitalsSettings::FindTier(EAshfallItemStat Stat, float Severity) const
+namespace
 {
-	const TArray<FAshfallMoodleTier>* Tiers = nullptr;
-	switch (Stat)
+	const FAshfallMoodleTier* PickTier(const TArray<FAshfallMoodleTier>& Tiers, float Severity)
 	{
-	case EAshfallItemStat::Health: Tiers = &HealthTiers; break;
-	case EAshfallItemStat::Hunger: Tiers = &HungerTiers; break;
-	case EAshfallItemStat::Thirst: Tiers = &ThirstTiers; break;
-	case EAshfallItemStat::Stamina: Tiers = &StaminaTiers; break;
-	}
-	const FAshfallMoodleTier* Best = nullptr;
-	if (Tiers)
-	{
-		for (const FAshfallMoodleTier& Tier : *Tiers)
+		const FAshfallMoodleTier* Best = nullptr;
+		for (const FAshfallMoodleTier& Tier : Tiers)
 		{
 			if (Severity >= Tier.Severity && (!Best || Tier.Severity > Best->Severity))
 			{
 				Best = &Tier;
 			}
 		}
+		return Best;
 	}
-	return Best;
+}
+
+const FAshfallMoodleTier* UAshfallVitalsSettings::FindTier(EAshfallItemStat Stat, float Severity) const
+{
+	switch (Stat)
+	{
+	case EAshfallItemStat::Health: return PickTier(HealthTiers, Severity);
+	case EAshfallItemStat::Hunger: return PickTier(HungerTiers, Severity);
+	case EAshfallItemStat::Thirst: return PickTier(ThirstTiers, Severity);
+	case EAshfallItemStat::Stamina: return PickTier(StaminaTiers, Severity);
+	}
+	return nullptr;
+}
+
+const FAshfallMoodleTier* UAshfallVitalsSettings::FindBurdenTier(float Severity) const
+{
+	return PickTier(BurdenTiers, Severity);
 }

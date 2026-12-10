@@ -77,6 +77,10 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Inventory") FIntPoint GridSize = FIntPoint(7, 8);
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Inventory") int32 WeaponSlots = 0;
+	/** Dropped items land this far in front of the owner (cm). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Inventory|Drop", meta = (ClampMin = "0")) float DropDistanceCm = 140.f;
+	/** A wall in the way keeps the dropped item this far in front of it (cm). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Inventory|Drop", meta = (ClampMin = "0")) float DropWallClearanceCm = 25.f;
 	/** Weapons reload from the ammunition in this grid. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Inventory") bool bSuppliesWeapons = false;
 	/** A display list that exists on one machine only: not replicated, any machine may change it. */
@@ -130,10 +134,13 @@ public:
 
 	/** Server: eats / drinks / applies one piece of an item of this grid to the owner and uses it up. */
 	bool UseItem(int32 Id);
+	/** Server: puts Count pieces of an item of this grid on the floor in front of the owner as a pickup. */
+	bool DropItem(int32 Id, int32 Count);
 
 	// ---- Requests from the owning player; the server validates everything again.
 	UFUNCTION(Server, Reliable) void Server_MoveItem(int32 Id, FIntPoint Cell, bool bRotated);
 	UFUNCTION(Server, Reliable) void Server_UseItem(int32 Id);
+	UFUNCTION(Server, Reliable) void Server_DropItem(int32 Id, int32 Count);
 	UFUNCTION(Server, Reliable) void Server_EquipItem(int32 Id, EAshfallEquipSlot Slot);
 	UFUNCTION(Server, Reliable) void Server_UnequipItem(EAshfallEquipSlot Slot);
 	UFUNCTION(Server, Reliable) void Server_UnequipItemTo(EAshfallEquipSlot Slot, FIntPoint Cell, bool bRotated);

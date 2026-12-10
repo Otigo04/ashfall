@@ -1,5 +1,6 @@
 #include "Inventory/AshfallInventoryComponent.h"
 #include "Inventory/AshfallItemDefinition.h"
+#include "Inventory/AshfallItemPickup.h"
 
 #include "Combat/AshfallHealthComponent.h"
 #include "Core/AshfallLog.h"
@@ -7,6 +8,7 @@
 
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
+#include "GameFramework/Pawn.h"
 #include "Net/UnrealNetwork.h"
 #include "TimerManager.h"
 
@@ -417,6 +419,44 @@ bool UAshfallInventoryComponent::UseItem(int32 Id)
 	return Consume(Id, 1);
 }
 
+bool UAshfallInventoryComponent::DropItem(int32 Id, int32 Count)
+{
+	AActor* Owner = GetOwner();
+	if (bLocalView || !CanChange() || !IsValid(Owner) || !UAshfallHealthComponent::IsAliveActor(Owner))
+	{
+		return false;
+	}
+	const FAshfallItemStack* Stack = Find(Id);
+	if (!Stack || !IsValid(Stack->Item))
+	{
+		return false;
+	}
+	FAshfallItemStack Dropped = *Stack;   // keeps the rounds of a gun
+	Dropped.Count = FMath::Clamp(Count, 1, Stack->Count);
+
+	UWorld* World = GetWorld();
+	const FVector From = Owner->GetActorLocation();
+	// a player drops where the camera looks (the body may face elsewhere while standing still)
+	FRotator Facing = Owner->GetActorRotation();
+	if (const APawn* Pawn = Cast<APawn>(Owner); Pawn && Pawn->Controller)
+	{
+		Facing = Pawn->GetControlRotation();
+	}
+	const FVector Forward = FRotator(0.f, Facing.Yaw, 0.f).Vector();
+	FVector Target = From + Forward * DropDistanceCm;
+	FHitResult Wall;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(AshfallDropTrace), false, Owner);
+	if (World->LineTraceSingleByChannel(Wall, From, Target, ECC_Visibility, Params))
+	{
+		Target = Wall.ImpactPoint - Forward * DropWallClearanceCm;
+	}
+	if (!AAshfallItemPickup::SpawnAt(World, Dropped, Target, Owner->GetActorRotation().Yaw))
+	{
+		return false;
+	}
+	return Consume(Id, Dropped.Count);
+}
+
 const FAshfallItemStack& UAshfallInventoryComponent::GetEquipped(EAshfallEquipSlot Slot) const
 {
 	static const FAshfallItemStack None;
@@ -533,6 +573,11 @@ void UAshfallInventoryComponent::Server_MoveItem_Implementation(int32 Id, FIntPo
 void UAshfallInventoryComponent::Server_UseItem_Implementation(int32 Id)
 {
 	UseItem(Id);
+}
+
+void UAshfallInventoryComponent::Server_DropItem_Implementation(int32 Id, int32 Count)
+{
+	DropItem(Id, Count);
 }
 
 int32 UAshfallInventoryComponent::CountAmmo_Implementation(FName Caliber) const

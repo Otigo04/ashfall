@@ -9,6 +9,7 @@ class UInputAction;
 class UInputMappingContext;
 class UUserWidget;
 class UAshfallInventoryScreen;
+class UAshfallAimPromptWidget;
 struct FInputActionValue;
 
 /**
@@ -93,6 +94,7 @@ public:
 	/** Slot: 0 Back, 1 Pistol, 2 Primary, 3 Secondary. */
 	UFUNCTION(Exec) void AshfallInvEquip(int32 ItemId, int32 Slot);
 	UFUNCTION(Exec) void AshfallInvUnequip(int32 Slot);
+	UFUNCTION(Exec) void AshfallInvDrop(int32 ItemId, int32 Count);
 
 private:
 	void OnMove(const FInputActionValue& Value);
@@ -107,6 +109,7 @@ private:
 	AAshfallCharacter* GetAshfallCharacter() const;
 
 	UPROPERTY(Transient) TObjectPtr<UAshfallInventoryScreen> InventoryScreen;
+	UPROPERTY(Transient) TObjectPtr<UAshfallAimPromptWidget> PromptWidget;
 
 #if !UE_BUILD_SHIPPING
 	void DrawDebugOverlay();
