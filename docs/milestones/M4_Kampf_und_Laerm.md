@@ -1,6 +1,6 @@
 # M4 – Kampf, Lärm-Events, Downed/Revive
 
-> **Status:** Plan geschrieben, wartet auf Orhans Freigabe (Abschnitt 9: offene Entscheidungen) · **Größe:** M–L · **Hängt ab von:** M3 (bis auf den 3–4-Spieler-Test erledigt) · **Nächster Meilenstein:** M5 – Zombie-KI
+> **Status:** in Arbeit · Plan von Orhan freigegeben (2026-12-10, alle Vorschläge aus Abschnitt 9 übernommen) · M4a gebaut · **Größe:** M–L · **Hängt ab von:** M3 (bis auf den 3–4-Spieler-Test erledigt) · **Nächster Meilenstein:** M5 – Zombie-KI
 > **Quelle:** `docs/ROADMAP.md` (M4), Regeln aus `CLAUDE.md` (Abschnitt 4, 5.3, 8).
 > Mit Orhan wird Deutsch gesprochen; Code, Bezeichner, Kommentare und Commit-Messages sind Englisch. Alle Texte im Spiel sind Englisch.
 
@@ -101,7 +101,8 @@ M4f Test-Gegner (parallel ab M4b)   M4g Aufräumen/Doku am Schluss
 
 ## 5. Arbeitspakete (jedes für sich baubar und im 2-Spieler-PIE testbar)
 
-- [ ] **M4a – Gesundheit und Lebenszustand.** `Health` bekommt `OnRep` und `OnHealthChanged`; Tick nur bei aktivem Regen; `UAshfallCombatSettings`; Friendly-Fire-Faktor im `ApplyDamage`-Pfad; `LifeState` folgt der Gesundheit (nur Alive/Dead, Downed folgt in M4e). Tod-Tasche läuft beim Übergang nach Dead. Test: `Ashfall.DebugDamage <Spieler> <Menge>` auf Host und Client, Gesundheit auf beiden Seiten gleich.
+- [x] **M4a – Gesundheit und Lebenszustand (gebaut, von Claude mit Host+Client geprüft).** `Health` bekommt `OnRep` und `OnHealthChanged`; Tick nur bei aktivem Regen; `UAshfallCombatSettings`; Friendly-Fire-Faktor im `ApplyDamage`-Pfad; `LifeState` folgt der Gesundheit (nur Alive/Dead, Downed folgt in M4e). Tod-Tasche läuft beim Übergang nach Dead. Test: `Ashfall.DebugDamage <Spieler> <Menge> [Angreifer]` auf Host und Client, Gesundheit auf beiden Seiten gleich.
+  **Gebaut:** `Health` mit `OnRep_Health` und `OnHealthChanged` (Server und Client); Tick nur während Regeneration (`SetRegen` weckt ihn); `GetTimeSinceDamage` stimmt jetzt auch auf Clients; `UAshfallCombatSettings` (Project Settings > Game > Ashfall Combat) mit `FriendlyFireScale` 0,5, wirkt nur bei Spielern (`bUsesFriendlyFireRules`), Alpha-Gegner behalten "Verbündete schaden sich nicht"; beim Tod setzt der Server `LifeState = Dead`, legt die Tod-Tasche ab, sperrt die Bewegung und schließt den Inventar-Screen des Toten (`Client_CloseInventoryScreen`). Das Debug-Overlay zeigt `hp` jedes Spielers. Der Tod-Ablauf (Respawn nach 60 s, Zuschauer, Downed) folgt in M4e.
 - [ ] **M4b – Replizierte Schusswaffen.** `UAshfallFirearmComponent` am `AAshfallCharacter`; Waffenwerte als Felder im Item-Asset; Ziehen/Wechseln/Wegstecken (Slots Pistole, Primär); `Server_Fire`, Streuung mit Seed, Feuerrate, Kopfschuss; Magazin im Item-Stack, Nachladen aus losen Munitions-Items; `Client_HitConfirm`, `Multicast_ImpactFX`; Zielen repliziert; HUD (Munition, Trefferkreuz). Alpha-Waffenmodelle und -Animationen werden wiederverwendet, die Logik nicht.
 - [ ] **M4c – Lärm.** `AshfallNoise::Report`, `DA_NoiseProfile`, Quellen aus Abschnitt 3.3, Debug-Kreise (`Ashfall.DebugNoise 1`), Lärm-Tags in `DefaultGameplayTags.ini`.
 - [ ] **M4d – Nahkampf.** `UAshfallMeleeComponent`, ein Platzhalter-Nahkampfitem (z. B. Brecheisen, Würfelmesh), Schlag auf der Maustaste, Ausdauerkosten aus den Vitals, Server-Sweep, Rückstoß/Stagger-Hook für M5. Die Klasse wird so gebaut, dass Zombies (M5) denselben Schadenspfad nutzen.
@@ -141,7 +142,7 @@ M4f Test-Gegner (parallel ab M4b)   M4g Aufräumen/Doku am Schluss
 - Kein Wetter-/Sicht-Einfluss auf Hören (M5/Track A).
 - Keine Magazine als eigene Items (Kugeln stehen in der Waffe, Reserve als lose Munition).
 
-## 9. Offene Entscheidungen für Orhan (bitte vor dem Bau beantworten)
+## 9. Entscheidungen (Orhan, 2026-12-10: "alle Vorschläge ok")
 
 1. **Tod und Wiedereinstieg:** Wenn ein Spieler endgültig stirbt, ist er Zuschauer bis die Gruppe tot ist, oder kommt er nach einer Zeit am Startpunkt zurück (ohne Ausrüstung, Tod-Tasche liegt dort)? *Vorschlag: Zuschauer, bis ein Mitspieler ihn an einem Lagerfeuer/Bett zurückholt (M6) – bis dahin Respawn nach 60 s am Start.*
 2. **Downed:** Verblutungszeit (Vorschlag 60 s), Revive-Dauer (Vorschlag 6 s), verbraucht Revive ein Verband-Item (Vorschlag ja)?
@@ -153,7 +154,7 @@ M4f Test-Gegner (parallel ab M4b)   M4g Aufräumen/Doku am Schluss
 
 ## 10. Definition of Done (gesamt M4)
 
-- [ ] M4a Gesundheit/Lebenszustand repliziert
+- [x] M4a Gesundheit/Lebenszustand repliziert
 - [ ] M4b Schusswaffen server-autoritativ, Host und Client gleich
 - [ ] M4c Lärm-API mit Daten-Asset und Debug-Kreisen
 - [ ] M4d Nahkampf

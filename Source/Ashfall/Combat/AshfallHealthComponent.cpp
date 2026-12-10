@@ -1,14 +1,25 @@
 #include "Combat/AshfallHealthComponent.h"
 
+#include "Combat/AshfallCombatSettings.h"
+#include "Core/AshfallLog.h"
+
 #include "Components/SkeletalMeshComponent.h"
+#include "Engine/World.h"
 #include "GameFramework/Actor.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/Controller.h"
+#include "GameFramework/DamageType.h"
+#include "GameFramework/GameStateBase.h"
+#include "GameFramework/PlayerState.h"
+#include "HAL/IConsoleManager.h"
+#include "Kismet/GameplayStatics.h"
 #include "Net/UnrealNetwork.h"
 
 UAshfallHealthComponent::UAshfallHealthComponent()
 {
+	// the tick only runs on the server while the health regenerates, see ApplyHealth / TickComponent
 	PrimaryComponentTick.bCanEverTick = true;
+	PrimaryComponentTick.bStartWithTickEnabled = false;
 	SetIsReplicatedByDefault(true);
 }
 
@@ -21,7 +32,7 @@ void UAshfallHealthComponent::GetLifetimeReplicatedProps(TArray<FLifetimePropert
 void UAshfallHealthComponent::BeginPlay()
 {
 	Super::BeginPlay();
-	Health = MaxHealth;
+	Health = MaxHealth;   // clients start with the same value and get corrections by replication
 	AActor* Owner = GetOwner();
 	Owner->OnTakePointDamage.AddUniqueDynamic(this, &UAshfallHealthComponent::HandlePointDamage);
 	Owner->OnTakeAnyDamage.AddUniqueDynamic(this, &UAshfallHealthComponent::HandleAnyDamage);
@@ -45,18 +56,71 @@ void UAshfallHealthComponent::BeginPlay()
 void UAshfallHealthComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* TickFunction)
 {
 	Super::TickComponent(DeltaTime, TickType, TickFunction);
-	SinceDamage += DeltaTime;
-	if (!IsDead() && RegenPerSecond > 0.f && SinceDamage > RegenDelay && GetOwner()->HasAuthority())
+	if (!GetOwner()->HasAuthority() || IsDead() || Health >= MaxHealth || RegenPerSecond <= 0.f)
 	{
-		Health = FMath::Min(MaxHealth, Health + RegenPerSecond * DeltaTime);
+		SetComponentTickEnabled(false);   // nothing to regenerate; the next hit or SetRegen wakes it again
+		return;
+	}
+	if (GetTimeSinceDamage() > RegenDelay)
+	{
+		ApplyHealth(Health + RegenPerSecond * DeltaTime);
+	}
+}
+
+float UAshfallHealthComponent::GetTimeSinceDamage() const
+{
+	const UWorld* World = GetWorld();
+	return World ? static_cast<float>(World->GetTimeSeconds() - LastDamageTime) : 1000.f;
+}
+
+void UAshfallHealthComponent::NoteDamageTime()
+{
+	if (const UWorld* World = GetWorld())
+	{
+		LastDamageTime = World->GetTimeSeconds();
+	}
+}
+
+void UAshfallHealthComponent::ApplyHealth(float NewHealth)
+{
+	NewHealth = FMath::Clamp(NewHealth, 0.f, MaxHealth);
+	if (FMath::IsNearlyEqual(NewHealth, Health))
+	{
+		return;
+	}
+	const float Old = Health;
+	Health = NewHealth;
+	OnHealthChanged.Broadcast(Health, Old);
+	if (RegenPerSecond > 0.f && !IsDead() && Health < MaxHealth)
+	{
+		SetComponentTickEnabled(true);
+	}
+}
+
+void UAshfallHealthComponent::OnRep_Health(float OldHealth)
+{
+	if (Health < OldHealth)
+	{
+		NoteDamageTime();   // clients never see the damage event, only the new value
+	}
+	OnHealthChanged.Broadcast(Health, OldHealth);
+}
+
+void UAshfallHealthComponent::SetRegen(float PerSecond, float Delay)
+{
+	RegenPerSecond = PerSecond;
+	RegenDelay = Delay;
+	if (GetOwner()->HasAuthority() && RegenPerSecond > 0.f && !IsDead() && Health < MaxHealth)
+	{
+		SetComponentTickEnabled(true);
 	}
 }
 
 void UAshfallHealthComponent::Heal(float Amount)
 {
-	if (!IsDead() && Amount > 0.f)
+	if (GetOwner()->HasAuthority() && !IsDead() && Amount > 0.f)
 	{
-		Health = FMath::Min(MaxHealth, Health + Amount);
+		ApplyHealth(Health + Amount);
 	}
 }
 
@@ -107,10 +171,23 @@ void UAshfallHealthComponent::HandleAnyDamage(AActor* DamagedActor, float Damage
 	}
 	Info.Amount = Damage;
 
-	const APawn* Attacker = InstigatedBy ? InstigatedBy->GetPawn() : nullptr;
-	if (IsDead() || bInvulnerable || Damage <= 0.f || (Attacker && Attacker != DamagedActor && AreAllies(Attacker, DamagedActor)))
+	if (!GetOwner()->HasAuthority())
 	{
 		return;
+	}
+	const APawn* Attacker = InstigatedBy ? InstigatedBy->GetPawn() : nullptr;
+	if (IsDead() || bInvulnerable || Damage <= 0.f)
+	{
+		return;
+	}
+	if (Attacker && Attacker != DamagedActor && AreAllies(Attacker, DamagedActor))
+	{
+		const float Scale = bUsesFriendlyFireRules ? UAshfallCombatSettings::Get()->FriendlyFireScale : 0.f;
+		if (Scale <= 0.f)
+		{
+			return;
+		}
+		Info.Amount *= Scale;
 	}
 	const FString Bone = Info.Bone.ToString();
 	Info.bHeadshot = Info.bPoint && (Bone.StartsWith(TEXT("head")) || Bone.StartsWith(TEXT("neck")));
@@ -118,11 +195,61 @@ void UAshfallHealthComponent::HandleAnyDamage(AActor* DamagedActor, float Damage
 	{
 		Info.Amount *= HeadshotMultiplier;
 	}
-	Health = FMath::Max(0.f, Health - Info.Amount);
-	SinceDamage = 0.f;
+	NoteDamageTime();
+	ApplyHealth(Health - Info.Amount);
 	OnDamaged.Broadcast(Info);
 	if (IsDead())
 	{
 		OnDeath.Broadcast(Info);
 	}
 }
+
+// ---------------------------------------------------------------- debug commands (not in shipping)
+
+#if !UE_BUILD_SHIPPING
+namespace
+{
+	APawn* FindPlayerPawn(const UWorld* World, const FString& NameOrIndex)
+	{
+		if (!World || !World->GetGameState())
+		{
+			return nullptr;
+		}
+		const TArray<TObjectPtr<APlayerState>>& Players = World->GetGameState()->PlayerArray;
+		for (APlayerState* PS : Players)
+		{
+			if (PS && PS->GetPlayerName().Equals(NameOrIndex, ESearchCase::IgnoreCase))
+			{
+				return PS->GetPawn();
+			}
+		}
+		if (NameOrIndex.IsNumeric() && Players.IsValidIndex(FCString::Atoi(*NameOrIndex)) && Players[FCString::Atoi(*NameOrIndex)])
+		{
+			return Players[FCString::Atoi(*NameOrIndex)]->GetPawn();
+		}
+		return nullptr;
+	}
+}
+
+// Ashfall.DebugDamage <Target> <Amount> [Attacker]   (server only; Attacker makes it a hit from that player, e.g. to try friendly fire)
+static FAutoConsoleCommandWithWorldAndArgs GDebugDamage(
+	TEXT("Ashfall.DebugDamage"),
+	TEXT("Server only. Usage: Ashfall.DebugDamage <PlayerName|Index> <Amount> [AttackerPlayerName|Index]"),
+	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+	{
+		if (!World || World->GetNetMode() == NM_Client || Args.Num() < 2)
+		{
+			UE_LOG(LogAshfall, Warning, TEXT("Usage (server only): Ashfall.DebugDamage <PlayerName|Index> <Amount> [AttackerPlayerName|Index]"));
+			return;
+		}
+		APawn* Target = FindPlayerPawn(World, Args[0]);
+		APawn* Attacker = Args.Num() > 2 ? FindPlayerPawn(World, Args[2]) : nullptr;
+		if (!Target || (Args.Num() > 2 && !Attacker))
+		{
+			UE_LOG(LogAshfall, Warning, TEXT("Ashfall.DebugDamage: no such player with a pawn."));
+			return;
+		}
+		UGameplayStatics::ApplyDamage(Target, FCString::Atof(*Args[1]), Attacker ? Attacker->GetController() : nullptr,
+			Attacker ? Attacker : Target, UDamageType::StaticClass());
+	}));
+#endif

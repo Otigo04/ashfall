@@ -15,6 +15,7 @@
 #include "Inventory/AshfallLootContainer.h"
 #include "Player/AshfallInteractable.h"
 #include "Player/AshfallMovementComponent.h"
+#include "Player/AshfallPlayerController.h"
 #include "Player/AshfallPlayerState.h"
 #include "Player/AshfallShoulderViewComponent.h"
 #include "Survival/AshfallSurvivalStatsComponent.h"
@@ -45,6 +46,7 @@ AAshfallCharacter::AAshfallCharacter(const FObjectInitializer& ObjectInitializer
 	ShoulderView = CreateDefaultSubobject<UAshfallShoulderViewComponent>(TEXT("ShoulderView"));
 
 	Health = CreateDefaultSubobject<UAshfallHealthComponent>(TEXT("Health"));
+	Health->bUsesFriendlyFireRules = true;   // team mates hurt each other for a share of the damage
 	SurvivalStats = CreateDefaultSubobject<UAshfallSurvivalStatsComponent>(TEXT("SurvivalStats"));
 	Inventory = CreateDefaultSubobject<UAshfallInventoryComponent>(TEXT("Inventory"));
 
@@ -211,9 +213,22 @@ void AAshfallCharacter::RequestToggleFlashlight()
 
 void AAshfallCharacter::HandleDeath(const FAshfallDamageInfo& /*Info*/)
 {
-	if (HasAuthority() && Inventory)
+	if (!HasAuthority())
+	{
+		return;
+	}
+	if (AAshfallPlayerState* PS = GetPlayerState<AAshfallPlayerState>())
+	{
+		PS->SetLifeState(EAshfallLifeState::Dead);   // everybody sees it; the server and clients now treat the player as dead
+	}
+	if (Inventory)
 	{
 		AAshfallLootContainer::SpawnDeathBag(GetWorld(), GetActorLocation(), Inventory);
+	}
+	GetCharacterMovement()->DisableMovement();
+	if (AAshfallPlayerController* PC = Cast<AAshfallPlayerController>(GetController()))
+	{
+		PC->Client_CloseInventoryScreen();
 	}
 }
 

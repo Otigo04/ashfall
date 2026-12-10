@@ -9,6 +9,7 @@
 #include "InputAction.h"
 #include "InputActionValue.h"
 #include "InputMappingContext.h"
+#include "Combat/AshfallHealthComponent.h"
 #include "Player/AshfallCharacter.h"
 #include "Player/AshfallInteractable.h"
 #include "Player/AshfallPlayerState.h"
@@ -267,6 +268,11 @@ void AAshfallPlayerController::Client_CloseLoot_Implementation()
 	}
 }
 
+void AAshfallPlayerController::Client_CloseInventoryScreen_Implementation()
+{
+	CloseInventory();
+}
+
 void AAshfallPlayerController::Client_ShowNotice_Implementation(const FText& Text)
 {
 	Notice = Text;
@@ -500,11 +506,17 @@ void AAshfallPlayerController::DrawDebugOverlay()
 		{
 			continue;
 		}
+		const auto HealthOf = [](const AAshfallCharacter* Body)
+		{
+			const UAshfallHealthComponent* Component = Body->FindComponentByClass<UAshfallHealthComponent>();
+			return Component ? Component->GetHealth() : 0.f;
+		};
 		const AAshfallPlayerState* PS = Other->GetPlayerState<AAshfallPlayerState>();
-		const FString Text = FString::Printf(TEXT("%s\n%s | %s\n%s | light %s"),
+		const FString Text = FString::Printf(TEXT("%s\n%s | %s\n%s | hp %.0f | light %s"),
 			PS ? *PS->GetPlayerName() : TEXT("(no player)"),
 			RoleText(Other->GetLocalRole()), NetModeText(World->GetNetMode()),
 			PS ? *UEnum::GetDisplayValueAsText(PS->GetLifeState()).ToString() : TEXT("-"),
+			HealthOf(Other),
 			Other->IsFlashlightOn() ? TEXT("on") : TEXT("off"));
 		const FColor Color = Other->IsLocallyControlled() ? FColor::Green : FColor::White;
 		// raw vitals: only the owner has them. The HUD never shows numbers, this overlay is for testing.

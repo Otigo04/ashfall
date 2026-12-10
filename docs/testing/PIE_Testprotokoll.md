@@ -126,3 +126,15 @@ Setup: `L_Test_Warehouse`, Net Mode "Als Listen-Server spielen", 2 Spieler. Drei
 | 13 | Logs durchsuchen | kein `Accessed None`, keine `LogAshfall`-Warnungen | |
 
 Hinweis: Der Spieler stirbt in M3 noch nicht richtig (Gesundheit 0 = "Badly injured", Tod-Ablauf kommt in M4). Ein Spieler mit Gesundheit 0 kann keine Container öffnen.
+
+## M4a Gesundheit, Friendly Fire, Tod (für Orhan, 2026-12-10)
+
+Setup: `L_Test_Warehouse`, 2 Spieler (Listen-Server). Konsole mit `^`, Befehle laufen nur auf dem Host.
+
+| # | Testschritt | Erwartet | Ergebnis |
+|---|---|---|---|
+| 1 | Host: `Ashfall.DebugDamage 0 30` | Spieler 1 hat "hp 70" (Overlay, in beiden Fenstern gleich), unten links "Lightly injured" | |
+| 2 | Host: `Ashfall.DebugDamage 1 20 0` (Spieler 1 trifft Spieler 2) | Spieler 2 hat "hp 90" (halber Schaden, Friendly Fire 0,5), in beiden Fenstern gleich | |
+| 3 | Host: `Ashfall.DebugDamage 1 200` | Spieler 2: "Dead | hp 0" in beiden Fenstern, bleibt stehen; hatte er Items, liegt eine "Dropped bag" da | |
+| 4 | Spieler 2 hatte das Inventar offen (`Tab`), dann Schritt 3 | Inventar schließt sich von selbst | |
+| 5 | Logs durchsuchen | kein `Accessed None`, keine `LogAshfall`-Warnungen | |

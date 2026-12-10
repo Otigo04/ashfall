@@ -27,6 +27,8 @@ struct FAshfallDamageInfo
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FAshfallOnDamaged, const FAshfallDamageInfo&, Info);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FAshfallOnDeath, const FAshfallDamageInfo&, Info);
+/** Any change of the health value, on the server when it happens and on clients when the new value arrives. */
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FAshfallOnHealthChanged, float, NewHealth, float, OldHealth);
 
 /**
  * Health of anything that can be hurt. Listens to the engine damage events, so ApplyDamage / ApplyPointDamage
@@ -51,16 +53,22 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Health|Regeneration") float RegenPerSecond = 0.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Health|Regeneration") float RegenDelay = 5.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Health") bool bInvulnerable = false;
+	/** Players: hits from allies do FriendlyFireScale of their damage (Ashfall Combat settings). Everyone else: allies never hurt each other. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Health") bool bUsesFriendlyFireRules = false;
 
 	UPROPERTY(BlueprintAssignable, Category = "Health") FAshfallOnDamaged OnDamaged;
 	UPROPERTY(BlueprintAssignable, Category = "Health") FAshfallOnDeath OnDeath;
+	UPROPERTY(BlueprintAssignable, Category = "Health") FAshfallOnHealthChanged OnHealthChanged;
 
 	UFUNCTION(BlueprintPure, Category = "Health") float GetHealth() const { return Health; }
 	UFUNCTION(BlueprintPure, Category = "Health") float GetHealthShare() const { return Health / FMath::Max(MaxHealth, 1.f); }
 	UFUNCTION(BlueprintPure, Category = "Health") bool IsDead() const { return Health <= 0.f; }
+	/** Server only. */
 	UFUNCTION(BlueprintCallable, Category = "Health") void Heal(float Amount);
-	/** Seconds since the last hit; large if never hit. */
-	float GetTimeSinceDamage() const { return SinceDamage; }
+	/** Server only. Changes the regeneration at run time and wakes the (otherwise sleeping) regeneration tick. */
+	void SetRegen(float PerSecond, float Delay);
+	/** Seconds since the last hit; large if never hit. Also right on clients (they see the health drop). */
+	float GetTimeSinceDamage() const;
 
 	/** True if both actors have health and share a team. */
 	static bool AreAllies(const AActor* A, const AActor* B);
@@ -76,8 +84,14 @@ private:
 	UFUNCTION() void HandleAnyDamage(AActor* DamagedActor, float Damage, const UDamageType* DamageType,
 		AController* InstigatedBy, AActor* DamageCauser);
 
-	UPROPERTY(Replicated) float Health = 100.f;
+	UPROPERTY(ReplicatedUsing = OnRep_Health) float Health = 100.f;
+	UFUNCTION() void OnRep_Health(float OldHealth);
+	/** Single place that changes the value on the server and tells the listeners. */
+	void ApplyHealth(float NewHealth);
+	void NoteDamageTime();
+
 	UPROPERTY(Transient) FAshfallDamageInfo Pending;
-	float SinceDamage = 1000.f;
+	static constexpr double NeverHit = -1000.0;
+	double LastDamageTime = NeverHit;   // world time in seconds
 	bool bHasPending = false;
 };

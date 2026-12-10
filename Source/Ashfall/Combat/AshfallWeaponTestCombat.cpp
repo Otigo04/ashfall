@@ -154,7 +154,7 @@ void AAshfallWeaponTestDriver::BuildCombat()
 	Play(7.05f);
 	Shot(7.15f, TEXT("c2_seen_0"));
 	Shot(7.9f, TEXT("c2_seen_1"));
-	At(8.0f, [Mine] { Mine->bInvulnerable = false; Mine->RegenPerSecond = 500.f; Mine->RegenDelay = 0.6f; });
+	At(8.0f, [Mine] { Mine->bInvulnerable = false; Mine->SetRegen(500.f, 0.6f); });
 
 	// ---- first hit
 	At(8.1f, [this, Raider] { PlaceNear(Raider, 520.f); Weapon->PressAim(); });

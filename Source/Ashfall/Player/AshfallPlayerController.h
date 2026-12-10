@@ -46,6 +46,9 @@ public:
 	/** The owner closed the loot panel: the container is free for others again. */
 	UFUNCTION(Server, Reliable)
 	void Server_ReleaseLoot(AAshfallLootContainer* Container);
+	/** Server tells the owner: close the inventory screen (the player died). */
+	UFUNCTION(Client, Reliable)
+	void Client_CloseInventoryScreen();
 	bool IsInventoryOpen() const { return InventoryScreen != nullptr; }
 
 	/** Server tells the owner a short message ("Bag full"); shown under the crosshair for NoticeSeconds. */
