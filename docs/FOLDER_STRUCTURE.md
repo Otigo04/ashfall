@@ -122,7 +122,7 @@ Pipeline je Mesh: AI_Raw -> Blender bereinigen (Checkliste CLAUDE.md §6) -> Ble
 ## 7. Tools/
 ```
 Tools/Scripts/  Create-FolderStructure.ps1 · Build-Editor.ps1 · Run-ListenServer.ps1 · Optimize-Gltf.ps1 · Check-NoPlayerIndex0.ps1
-Tools/Blender/  low_poly_lib.py (Helfer), build_m4.py · anim_m4.py · export_m4.py (M4-Set) und build_melee.py · anim_melee.py · export_melee.py (Nahkampf-Set) und build_ammo.py · export_ammo.py (5.56-Set), laufen in Blender per MCP; split_blends.py teilt die Szene am Ende in eine .blend pro Modell. [später] Batch-Cleanup, UCX_-Collision, Pivot/Scale-Fix
+Tools/Blender/  low_poly_lib.py (Helfer), build_m4.py · anim_m4.py · export_m4.py (M4-Set) und build_melee.py · anim_melee.py · export_melee.py (Nahkampf-Set) und build_ammo.py · export_ammo.py (5.56-Set) und build_items.py · preview_items.py · export_items.py (Loot-Items mit öffnenbaren Teilen), laufen in Blender per MCP; split_blends.py teilt die Szene am Ende in eine .blend pro Modell. [später] Batch-Cleanup, UCX_-Collision, Pivot/Scale-Fix
 Tools/ACE-Step/ [später] Prompt-Listen/Batch-Skripte (Tool selbst liegt in F:\Tools)
 ```
 Externe Tools (gltfpack, ACE-Step) werden nicht ins Repo kopiert; Pfade in `CLAUDE.md` §9 und `docs/SETUP.md`.

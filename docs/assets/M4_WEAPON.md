@@ -34,10 +34,10 @@ Slots mirror the shared weapon instances: `M_W_Steel`, `M_W_SteelEdge`, `M_W_Pol
 FBX axes and scale (export: Z up, -Y forward, FBX units scale, 1 m = 100 UU), bone orientation of the sockets, and that zero-scale magazine keys hide the skinned magazine.
 
 ## Ammo and loot items (5.56 x 45)
-Sources: one `.blend` per model in `ExternalAssets/Blender/Items/Ammo/` (`SM_Item_Ammo556`, `SM_Item_MagM4`, `SM_Item_MagM4Ext`) and `ExternalAssets/Blender/Weapons/Shared/SM_Casing_556.blend`. Rebuild: `Tools/Blender/build_ammo.py`, then `export_ammo.py` (run in Blender).
+Sources: one `.blend` per model in `ExternalAssets/Blender/Items/Ammo/` (`SM_Item_MagM4`, `SM_Item_MagM4Ext`; the ammo box is in `LOOT_ITEMS.md`) and `ExternalAssets/Blender/Weapons/Shared/SM_Casing_556.blend`. Rebuild: `Tools/Blender/build_ammo.py`, then `export_ammo.py` (run in Blender).
 | Asset | Path | Size (cm) | Tris | Notes |
 |---|---|---|---|---|
-| `SM_Item_Ammo556` | `Export/Items/Ammo/` | 15.4 x 8.0 x 4.35 | 240 | cardboard box with lid, stripe, label and brass window; origin = bottom centre; `UCX_` box |
+| `SM_Item_Ammo556` | `Export/Items/Ammo/` | 15.4 x 8.0 x 4.3 | 992 | moved to `LOOT_ITEMS.md`: cardboard box with 14 rounds inside and a separate lid (`SM_Item_Ammo556_Lid`) |
 | `SM_Item_MagM4` | `Export/Items/Ammo/` | 13.6 x 10.8 x 2.6 | 884 | loaded standard magazine lying on its side, two rounds visible at the feed end; origin = bottom centre; `UCX_` box |
 | `SM_Item_MagM4Ext` | `Export/Items/Ammo/` | 20.1 x 13.3 x 2.6 | 1140 | same for the extended magazine |
 | `SM_Casing_556` | `Export/Weapons/Shared/` | 4.5 x 0.9 x 0.9 | 152 | spent case for the ejection FX (next to `SM_Casing_9mm`); origin = centre, long axis +X; no collision |
