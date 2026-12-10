@@ -1,4 +1,5 @@
-"""Saves Melee_Set.blend and exports to ExternalAssets/Export/Weapons/Melee:
+"""Exports to ExternalAssets/Export/Weapons/Melee and splits the scene into one .blend per weapon under
+ExternalAssets/Blender/Weapons/Melee (the split is the last step):
   SM_Weapon_<Name>.fbx           static mesh + UCX_ collision boxes
   SK_Weapon_<Name>.fbx           skinned mesh + one-bone skeleton (root at the grip)
   AS_<Name>_AttackLight/Heavy.fbx   baked animations, armature only
@@ -20,7 +21,8 @@ for o in O:
     o.hide_set(o.name.startswith(("SK_Weapon_", "Armature_")))
 for n in NAMES:
     O[f"Armature_{n}"].animation_data.action = None
-bpy.ops.wm.save_as_mainfile(filepath=root + "/Blender/Weapons/Melee_Set.blend", copy=True)
+combined = os.path.join(bpy.app.tempdir, "_melee_combined.blend")   # scratch file, split at the end
+bpy.ops.wm.save_as_mainfile(filepath=combined, copy=True)
 
 FBX = dict(use_selection=True, apply_scale_options="FBX_SCALE_UNITS", global_scale=1.0,
            axis_forward="-Y", axis_up="Z", mesh_smooth_type="FACE", use_mesh_modifiers=False,
@@ -134,3 +136,12 @@ for n in NAMES:
 print("EXPORT round trip problems:", problems if problems else "none")
 files = sorted(os.listdir(out))
 print(len(files), "files,", round(sum(os.path.getsize(out + f) for f in files) / 1024), "KB total")
+
+# ---- one .blend per weapon (static mesh + collision + skinned mesh + rig + both attack clips) ----
+import sys
+sys.path.insert(0, os.path.expanduser("~/Desktop/ashfall/Tools/Blender"))
+import split_blends
+split_blends.run(combined, [
+    dict(target=f"{root}/Blender/Weapons/Melee/{n}.blend",
+         objects=[f"SM_Weapon_{n}", f"UCX_SM_Weapon_{n}_01", f"UCX_SM_Weapon_{n}_02", f"SK_Weapon_{n}", f"Armature_{n}"],
+         actions=[f"AS_{n}_AttackLight", f"AS_{n}_AttackHeavy"]) for n in NAMES])

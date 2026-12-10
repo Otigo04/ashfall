@@ -243,11 +243,6 @@ def join(objs, name):
     j.name = name; j.data.name = name
     return j
 
-def weld(o):
-    bm = bmesh.new(); bm.from_mesh(o.data)
-    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-6)
-    bm.to_mesh(o.data); bm.free()
-
 def set_origin(o, point):
     bpy.context.scene.cursor.location = point
     bpy.ops.object.select_all(action="DESELECT")
@@ -262,15 +257,14 @@ MAG_TOP = (X(893), 0.0, Z(298))
 sm_std = join(sorted(clone(std_mag, extra, False), key=lambda o: o.name.split(".")[0] not in ("magazine", "ext_magazine")), "SM_M4_Magazine")
 sm_ext = join(sorted(clone(ext_mag, extra, False), key=lambda o: o.name.split(".")[0] not in ("magazine", "ext_magazine")), "SM_M4_ExtendedMagazine")
 for o in (sm_std, sm_ext):
-    set_origin(o, MAG_TOP); weld(o)
+    set_origin(o, MAG_TOP)
 
 body_clone = clone(body_parts, coll)
 sk = join(body_parts + std_mag, "SK_M4")
 sk_ext = join(body_clone + ext_mag, "SK_M4_ExtMag")
-for o in (sk, sk_ext): weld(o)
 
-sm_sup = join(SUP_PARTS, "SM_M4_Suppressor"); set_origin(sm_sup, (X(78), 0.0, Z(163))); weld(sm_sup)
-sm_sight = join(SIGHT_PARTS, "SM_M4_RedDot"); set_origin(sm_sight, org); weld(sm_sight)
+sm_sup = join(SUP_PARTS, "SM_M4_Suppressor"); set_origin(sm_sup, (X(78), 0.0, Z(163)))
+sm_sight = join(SIGHT_PARTS, "SM_M4_RedDot"); set_origin(sm_sight, org)
 
 # ================= armature (all bones along +Y so every bone axis = world axis) =================
 arm_data = bpy.data.armatures.new("M4_Armature")
@@ -316,3 +310,7 @@ def tri(o): return sum(len(p.vertices) - 2 for p in o.data.polygons)
 for o in (sk, sk_ext, sm_std, sm_ext, sm_sup, sm_sight):
     print(o.name, "tris", tri(o), "slots", [s.material.name for s in o.material_slots])
 print("bones", [b.name for b in arm.data.bones])
+
+# touching caps (magazine / base plate) must not be welded across parts: that creates non-manifold edges
+open_edges = [(o.name, check(o)[0]) for o in (sk, sk_ext, sm_std, sm_ext, sm_sup, sm_sight) if check(o)[0]]
+print("FINAL open edges:", open_edges if open_edges else "none")
