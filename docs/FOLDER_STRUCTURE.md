@@ -111,7 +111,7 @@ Typ-Unterordner nur anlegen, wenn dort > ~30 Assets liegen oder es ein ganzes Ch
 ExternalAssets/
 ├── README.md
 ├── Blender/       .blend (LFS), je Feature ein Unterordner (Characters Weapons Environment Props Zombies Building)
-├── Export/        bereinigte Zwischenstände (.fbx/.glb nach gltfpack -noq), LFS; Quelle für UE-Import
+├── Export/        bereinigte Zwischenstände (.fbx/.glb nach gltfpack -noq), LFS; Quelle für UE-Import; je Feature ein Unterordner wie in Blender/ (Weapons, Props, ...)
 ├── AI_Raw/        KI-Rohdaten (Meshes, Concepts, Textures). NICHT im Git
 ├── Audio_Raw/     ACE-Step-Rohausgaben. NICHT im Git; bearbeitete .wav -> Content/Ashfall/Audio
 ├── Palettes/      Quell-Paletten der T_Palette_* (LFS)
@@ -122,7 +122,7 @@ Pipeline je Mesh: AI_Raw -> Blender bereinigen (Checkliste CLAUDE.md §6) -> Ble
 ## 7. Tools/
 ```
 Tools/Scripts/  Create-FolderStructure.ps1 · Build-Editor.ps1 · Run-ListenServer.ps1 · Optimize-Gltf.ps1 · Check-NoPlayerIndex0.ps1
-Tools/Blender/  [später] Batch-Cleanup, UCX_-Collision, Pivot/Scale-Fix
+Tools/Blender/  low_poly_lib.py (Helfer), build_m4.py · anim_m4.py · export_m4.py (M4-Set, laufen in Blender per MCP). [später] Batch-Cleanup, UCX_-Collision, Pivot/Scale-Fix
 Tools/ACE-Step/ [später] Prompt-Listen/Batch-Skripte (Tool selbst liegt in F:\Tools)
 ```
 Externe Tools (gltfpack, ACE-Step) werden nicht ins Repo kopiert; Pfade in `CLAUDE.md` §9 und `docs/SETUP.md`.
