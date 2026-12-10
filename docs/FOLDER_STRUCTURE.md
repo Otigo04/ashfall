@@ -48,7 +48,7 @@ Source/
     ├── World/        [später] Zeit/Wetter, WP-Helfer, Spawn-Manager
     ├── Interaction/  [M2+] Interact-Interface, Trace, Prompt-Daten
     ├── UI/           [M1 leer] nur ViewModels/Widget-Basisklassen, KEINE Gameplay-Logik
-    └── _Dev/         temporäre Platzhalter (AshfallDevCharacter/-GameMode), in M2 löschen
+    └── _Dev/         temporäre Dev-Actors (AshfallInteractableTestActor, Platzhalter für M3c)
 ```
 Regeln: Neue Klasse in den Ordner des besitzenden Systems. Kein `Misc/`, `Utils/`, `Common/` (Kleines Gemeinsames -> `Core/`). Dateiname = Klassenname ohne Präfixbuchstabe (`UInventoryComponent` -> `InventoryComponent.h`); Structs/Enums eines Systems in `<System>Types.h`. `IInteractable` -> `Interaction/Interactable.h`. Keine Assets/Binärdateien in `Source/`. Leere Ordner erhalten `.gitkeep` (beim Füllen löschen).
 
@@ -82,9 +82,9 @@ UI/            HUD/ Menus/ Inventory/ Common/ Fonts/ Icons/ Materials/
 VFX/           Combat/ Weather/ Environment/ PostProcess/
 Audio/         Music/ SFX/ Ambience/ MetaSounds/ Attenuation/ Classes/   (Provenance in docs/audio/PROVENANCE.md)
 Lighting/      Presets/ (DA_Lighting_*), Weather/ (DA_Weather_*)
-Maps/          L_Test_M1, Dev/ (L_Dev_*, L_Test_*), Main/ (später L_Ashfall_Main), Menu/ (später), Interiors/ (später)
+Maps/          L_Test_Framework, Dev/ (L_Dev_*, L_Test_*), Main/ (später L_Ashfall_Main), Menu/ (später), Interiors/ (später)
 Data/          Tables/ (DT_*), Curves/ (CV_*), Tags/
-_Dev/          BP_GM_M1Test, ThirdPerson/ (M2: löschen)  -> in diesem Repo ersetzt durch C++ Source/Ashfall/_Dev
+_Dev/          Debug/, ThirdPerson/ (Basis von BP_IslandHero, fällt mit dem Alpha-Helden weg)
 ```
 ### 4.3 Von Unreal erzeugte Ordner (World Partition) - nicht anfassen, aber committen
 `Content/__ExternalActors__/` und `Content/__ExternalObjects__/` (One-File-Per-Actor, LFS). Einzige erlaubte Abweichung von Grundprinzip 2. Karten nie per Dateisystem verschieben/umbenennen, sondern im Editor (danach "Fix Up Redirectors"). Änderungen an Karten klein und häufig committen.

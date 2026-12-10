@@ -189,16 +189,16 @@ Vorbereitung: Editor mit `L_Test_Framework` öffnen, Play-Einstellungen wie Punk
 
 M2 ist erst fertig, wenn **alle** Punkte erfüllt sind:
 
-- [ ] `AAshfallGameMode`, `AAshfallGameState`, `AAshfallPlayerState`, `AAshfallPlayerController`, `AAshfallCharacter` und `IInteractable` existieren, kompilieren warnungsfrei und liegen in den vereinbarten Ordnern.
-- [ ] Enhanced Input (`IMC_Default`, `IA_Move/Look/Jump/Sprint/Interact/Flashlight`) funktioniert; Mapping-Context wird nur lokal hinzugefügt.
+- [x] `AAshfallGameMode`, `AAshfallGameState`, `AAshfallPlayerState`, `AAshfallPlayerController`, `AAshfallCharacter` und `IInteractable` existieren, kompilieren warnungsfrei und liegen in den vereinbarten Ordnern.
+- [x] Enhanced Input (`IMC_Default`, `IA_Move/Look/Jump/Sprint/Interact/Flashlight`) funktioniert; Mapping-Context wird nur lokal hinzugefügt.
 - [ ] Der PlayerController setzt `bEnableStreamingSource = true`; Streaming für beide Spieler in Test 9 bestätigt.
-- [ ] Taschenlampe repliziert über `OnRep_` ohne Multicast; Late Join zeigt den korrekten Zustand; Light-Budget-Regeln (kein Schatten per Default, Max Draw Distance) gesetzt.
-- [ ] Interaktions-Trace läuft nur lokal, `Server_Interact` validiert serverseitig (Test 6 inkl. Ablehnung bei zu großer Entfernung).
-- [ ] PlayerState-Daten (Name, LifeState) sind pro Spieler getrennt und synchron; GameState-Platzhalter (Tageszeit, Wetter-Tag, Quest-Stufe) repliziert.
-- [ ] Der GameMode ist auf dem Client nicht erreichbar (Test 8).
-- [ ] Debug-Overlay zeigt Rolle, Net-Mode, Spielername pro Pawn.
-- [ ] Code-Suche: kein `GetPlayerCharacter(0)` / `GetPlayerController(0)` / `GetPlayerPawn(0)`; kein Tick auf statischen Actors; alle Tuning-Werte als `UPROPERTY`.
-- [ ] `L_Test_Framework` existiert (World Partition, Rampen, Treppe, Kisten, Lichtquellen, ≥ 4 PlayerStarts) und ist Startup-/Default-Map.
+- [x] Taschenlampe repliziert über `OnRep_` ohne Multicast; Late Join zeigt den korrekten Zustand; Light-Budget-Regeln (kein Schatten per Default, Max Draw Distance) gesetzt.
+- [x] Interaktions-Trace läuft nur lokal, `Server_Interact` validiert serverseitig (Test 6 inkl. Ablehnung bei zu großer Entfernung).
+- [x] PlayerState-Daten (Name, LifeState) sind pro Spieler getrennt und synchron; GameState-Platzhalter (Tageszeit, Wetter-Tag, Quest-Stufe) repliziert.
+- [x] Der GameMode ist auf dem Client nicht erreichbar (Test 8).
+- [x] Debug-Overlay zeigt Rolle, Net-Mode, Spielername pro Pawn.
+- [x] Code-Suche: kein `GetPlayerCharacter(0)` / `GetPlayerController(0)` / `GetPlayerPawn(0)`; kein Tick auf statischen Actors; alle Tuning-Werte als `UPROPERTY`.
+- [x] `L_Test_Framework` existiert (World Partition, Rampen, Treppe, Kisten, Lichtquellen, ≥ 4 PlayerStarts) und ist Startup-/Default-Map.
 - [ ] M1-Platzhalter (Third-Person-Pack, `BP_GM_M1Test`) sind entfernt, keine kaputten Referenzen.
 - [ ] Alle PIE-Testschritte 1–14 sind von Orhan mit ✓ abgenommen und im Testprotokoll eingetragen (2 Spieler; Test 11 zusätzlich mit 3–4).
 - [ ] `docs/ROADMAP.md` und der Status unten sind aktualisiert; das Projekt kompiliert aus einem frischen Clone.
@@ -213,7 +213,8 @@ Schließe jeden Zwischenstand gegenüber Orhan (Deutsch) mit drei Teilen ab: (a)
 
 ## 9. Status
 
-- **Stand:** in Arbeit (2026-12-10, Feierabend): C++-Framework, Blueprints, Input-Assets und `L_Test_Framework` gebaut und gepusht (`1e0d55a`). Orhan hat Tests 1–8 und 13 abgenommen. **Offen:** Tests 9 (WP-Streaming), 10 (`stat net`), 11 (3–4 Spieler), 12 (Log), 14 (frischer Clone), danach Cleanup (Schritt 9: `L_Test_M1`, `BP_GM_M1Test`, `AshfallDevCharacter` löschen; HLOD-Asset behalten/umbenennen) und DoD-Haken.
+- **Stand 2026-12-11:** Cleanup (Schritt 9) erledigt, Commit `0c03cdd`: `L_Test_M1`, `BP_GM_M1Test`, `AshfallDevCharacter` entfernt (Referenz-Check vorher: nur gegenseitige Referenzen, Startup-/Default-Maps zeigten schon auf `L_Test_Framework`); `_Dev/ThirdPerson` bleibt bewusst (Basis von `BP_IslandHero`), daher ist der DoD-Punkt zu den M1-Platzhaltern noch offen. Build danach grün. DoD-Punkte, die durch Tests 1-8 und 13 belegt sind, sind abgehakt. Noch offen: Tests 9-12, 14.
+- **Stand 2026-12-10 (Feierabend):**: C++-Framework, Blueprints, Input-Assets und `L_Test_Framework` gebaut und gepusht (`1e0d55a`). Orhan hat Tests 1–8 und 13 abgenommen. **Offen:** Tests 9 (WP-Streaming), 10 (`stat net`), 11 (3–4 Spieler), 12 (Log), 14 (frischer Clone), danach Cleanup (Schritt 9: `L_Test_M1`, `BP_GM_M1Test`, `AshfallDevCharacter` löschen; HLOD-Asset behalten/umbenennen) und DoD-Haken.
   - Gelerntes: `IMC.mappings` ist deprecated, `default_key_mappings.mappings` setzen; PlayerController muss ticken.
 - **Entscheidungen / Abweichungen:**
   - **Kamera:** Schulterkamera (Third Person), Entscheidung Orhan. Kopf dreht zur Blickrichtung (`neck_01`/`head`, max. Yaw 80°, Pitch 45°); Körper dreht nach, sobald der Blickwinkel `BodyTurnThresholdDegrees` (Default 90°) überschreitet (Drehen auf der Stelle) bzw. beim Laufen sofort (Strafe-Stil). Alles als `UPROPERTY` einstellbar.
