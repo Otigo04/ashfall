@@ -325,3 +325,61 @@ def place(obj, loc_cm=(0, 0, 0), rot_deg=(0, 0, 0)):
     obj.data.transform(m)
     obj.data.update()
     return obj
+
+
+def zrev(name, prof_rz, mat, sides=12, loop=False, xy_cm=(0.0, 0.0)):
+    """Body of revolution around Z (cm). prof_rz = [(radius, z), ...] bottom to top.
+    Open profiles get caps at both ends (radius 0 = apex). loop=True joins the last ring to the first: a hollow ring
+    (tape roll, washer) whose profile is a closed rectangle."""
+    bm = bmesh.new()
+    cx, cy = xy_cm[0] * 0.01, xy_cm[1] * 0.01
+    rings = []
+    for r, z in prof_rz:
+        if r < 1e-6:
+            rings.append([bm.verts.new((cx, cy, z * 0.01))])
+        else:
+            rings.append([bm.verts.new((cx + math.cos(2 * math.pi * i / sides + math.pi / sides) * r * 0.01,
+                                        cy + math.sin(2 * math.pi * i / sides + math.pi / sides) * r * 0.01,
+                                        z * 0.01)) for i in range(sides)])
+    pairs = list(zip(rings, rings[1:])) + ([(rings[-1], rings[0])] if loop else [])
+    for a, b in pairs:
+        for i in range(sides):
+            j = (i + 1) % sides
+            if len(a) == 1 and len(b) == 1:
+                continue
+            if len(a) == 1:
+                bm.faces.new((a[0], b[j], b[i]))
+            elif len(b) == 1:
+                bm.faces.new((a[i], a[j], b[0]))
+            else:
+                bm.faces.new((a[i], a[j], b[j], b[i]))
+    if not loop:
+        for ring in (rings[0], rings[-1]):
+            if len(ring) > 1:
+                bm.faces.new(ring)
+    return finish(name, bm, mat)
+
+
+def hollow_box(name, x0, x1, y0, y1, z0, z1, wall, thick, mat, open_side="top"):
+    """Thin-walled box as ONE closed shell (cm): a tray open at the top or a lid open at the bottom.
+    wall = side thickness, thick = floor / ceiling thickness. Outer faces, rim, inner walls and inner floor are real faces,
+    so the inside is visible when a lid is taken off."""
+    bm = bmesh.new()
+    s = 0.01
+    flip = open_side == "bottom"
+    zm = (lambda z: z0 + z1 - z) if flip else (lambda z: z)
+    def V(x, y, z):
+        return bm.verts.new((x * s, y * s, zm(z) * s))
+    xi0, xi1, yi0, yi1 = x0 + wall, x1 - wall, y0 + wall, y1 - wall
+    ob = [V(x0, y0, z0), V(x1, y0, z0), V(x1, y1, z0), V(x0, y1, z0)]            # outer bottom ring
+    ot = [V(x0, y0, z1), V(x1, y0, z1), V(x1, y1, z1), V(x0, y1, z1)]            # outer top ring = rim
+    it = [V(xi0, yi0, z1), V(xi1, yi0, z1), V(xi1, yi1, z1), V(xi0, yi1, z1)]    # inner rim ring
+    ib = [V(xi0, yi0, z0 + thick), V(xi1, yi0, z0 + thick), V(xi1, yi1, z0 + thick), V(xi0, yi1, z0 + thick)]
+    bm.faces.new(ob)
+    bm.faces.new(ib)
+    for i in range(4):
+        j = (i + 1) % 4
+        bm.faces.new((ob[i], ob[j], ot[j], ot[i]))
+        bm.faces.new((ot[i], ot[j], it[j], it[i]))
+        bm.faces.new((it[i], it[j], ib[j], ib[i]))
+    return finish(name, bm, mat)

@@ -1,9 +1,8 @@
 """Builds the 5.56 ammunition set (start from an empty file: bpy.ops.wm.read_homefile(use_empty=True) in a separate call):
-  SM_Item_Ammo556   cardboard ammo box (loot item), origin = bottom centre
   SM_Casing_556     spent casing (ejection FX), origin = centre, long axis +X
   SM_Item_MagM4     loaded standard magazine lying on its side (loot item), origin = bottom centre
   SM_Item_MagM4Ext  loaded extended magazine, same
-Items get one convex UCX_ box. Every part is validated (closed shell, outward normals, no zero-area faces)
+The ammo box lives in build_items.py (it has a separate lid). Magazines get one convex UCX_ box. Every part is validated (closed shell, outward normals, no zero-area faces)
 before joining. Run inside Blender (e.g. via MCP). Needs low_poly_lib.py next to it.
 """
 import os, sys, importlib, math
@@ -24,11 +23,7 @@ coll = bpy.data.collections.new("Ammo")
 bpy.context.scene.collection.children.link(coll)
 L.COLL = coll
 
-# item slots follow the 9mm item (M_Item_*); magazines use the shared weapon slots (M_W_*)
-CARD = get_mat("M_Item_Card", (0.30, 0.22, 0.12), 0.9)
-LABEL = get_mat("M_Item_Label", (0.72, 0.68, 0.56), 0.9)
-STRIPE = get_mat("M_Item_Stripe", (0.42, 0.13, 0.09), 0.8)
-I_BRASS = get_mat("M_Item_Brass", (0.55, 0.38, 0.10), 0.4, 0.6)
+# magazines and casing use the shared weapon slots (M_W_*)
 STEEL = get_mat("M_W_Steel", (0.14, 0.15, 0.17), 0.45, 0.3)
 EDGE = get_mat("M_W_SteelEdge", (0.30, 0.32, 0.36), 0.35, 0.4)
 POLY = get_mat("M_W_Polymer", (0.09, 0.09, 0.10), 0.7)
@@ -94,18 +89,6 @@ def register(parts):
     all_parts.extend(parts)
 
 
-# ------------------------------------------------------------------ ammo box
-def ammo_box():
-    p = [BX("body", -7.5, 7.5, -3.75, 3.75, 0.0, 3.4, CARD),
-         BX("lid", -7.7, 7.7, -3.95, 3.95, 3.0, 4.3, CARD),
-         BX("stripe", -1.4, 1.4, -4.0, 4.0, 2.95, 4.35, STRIPE, 0.0004),
-         BX("label", -5.0, 4.6, -3.80, -3.70, 0.5, 2.6, LABEL, 0.0003),
-         BX("brass_window", -4.6, -2.4, -3.84, -3.78, 0.8, 2.3, I_BRASS, 0.0003)]
-    for k, z in enumerate((1.9, 1.4, 0.9)):                     # text lines
-        p.append(BX(f"text_{k}", 0.0, 4.2 - k * 0.6, -3.84, -3.78, z, z + 0.3, STRIPE, 0.0))
-    return p
-
-
 # ------------------------------------------------------------------ casing (long axis X, centred)
 def casing():
     off = (-0.0225, 0.0, 0.0)                                  # centre the 45 mm case on the origin
@@ -153,9 +136,6 @@ def lay_flat(o):
 
 # ------------------------------------------------------------------ assemble
 items = []
-parts = ammo_box(); register(parts)
-box = join(parts, "SM_Item_Ammo556"); to_bottom_centre(box); items.append((box, True))
-
 parts = casing(); register(parts)
 case = join(parts, "SM_Casing_556"); items.append((case, False))
 

@@ -1,5 +1,5 @@
 """Exports the 5.56 set and splits the scene into one .blend per model (run after build_ammo.py; the split is the last step):
-  ExternalAssets/Export/Items/Ammo/SM_Item_Ammo556, SM_Item_MagM4, SM_Item_MagM4Ext  (+ UCX_ box each)
+  ExternalAssets/Export/Items/Ammo/SM_Item_MagM4, SM_Item_MagM4Ext  (+ UCX_ box each)
   ExternalAssets/Export/Weapons/Shared/SM_Casing_556
 Each FBX is re-imported and compared with the source (vertex count, size, collision count).
 """
@@ -12,7 +12,7 @@ O = bpy.data.objects
 combined = os.path.join(bpy.app.tempdir, "_ammo_combined.blend")   # scratch file, split at the end
 bpy.ops.wm.save_as_mainfile(filepath=combined, copy=True)
 
-TARGETS = {"SM_Item_Ammo556": "Items/Ammo", "SM_Item_MagM4": "Items/Ammo",
+TARGETS = {"SM_Item_MagM4": "Items/Ammo",
            "SM_Item_MagM4Ext": "Items/Ammo", "SM_Casing_556": "Weapons/Shared"}
 FBX = dict(use_selection=True, object_types={"MESH"}, apply_scale_options="FBX_SCALE_UNITS", global_scale=1.0,
            axis_forward="-Y", axis_up="Z", mesh_smooth_type="FACE", use_mesh_modifiers=False,
@@ -64,10 +64,10 @@ for name, folder in TARGETS.items():
 # ---- one .blend per model ----
 import sys
 sys.path.insert(0, os.path.expanduser("~/Desktop/ashfall/Tools/Blender"))
-import split_blends
+import importlib, split_blends
+importlib.reload(split_blends)          # Blender keeps old module versions alive between runs
 BL = root + "/Blender"
 split_blends.run(combined, [
-    dict(target=f"{BL}/Items/Ammo/SM_Item_Ammo556.blend", objects=["SM_Item_Ammo556", "UCX_SM_Item_Ammo556_01"]),
     dict(target=f"{BL}/Items/Ammo/SM_Item_MagM4.blend", objects=["SM_Item_MagM4", "UCX_SM_Item_MagM4_01"]),
     dict(target=f"{BL}/Items/Ammo/SM_Item_MagM4Ext.blend", objects=["SM_Item_MagM4Ext", "UCX_SM_Item_MagM4Ext_01"]),
     dict(target=f"{BL}/Weapons/Shared/SM_Casing_556.blend", objects=["SM_Casing_556"]),

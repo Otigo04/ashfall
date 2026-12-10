@@ -9,6 +9,7 @@ Usage (inside Blender):
     split_blends.run(scratch_path, [
         dict(target=".../SM_Item_Ammo556.blend", objects=["SM_Item_Ammo556", "UCX_SM_Item_Ammo556_01"]),
         dict(target=".../FireAxe.blend", objects=[...], actions=["AS_FireAxe_AttackLight"], unparent=["SM_M4_RedDot"]),
+        dict(target=".../Kit.blend", objects=[...], reset_location=False),   # keep the assembled positions (lids)
     ])
 The session ends in the last split file; run it as the final step of a script.
 """
@@ -17,7 +18,7 @@ import bpy
 from mathutils import Matrix
 
 
-def _prune(keep_objects, keep_actions, unparent):
+def _prune(keep_objects, keep_actions, unparent, reset_location=True):
     O = bpy.data.objects
     missing = [n for n in keep_objects if n not in O]
     if missing:
@@ -26,13 +27,26 @@ def _prune(keep_objects, keep_actions, unparent):
         if name in O:
             O[name].parent = None
             O[name].matrix_world = Matrix.Identity(4)
+    # layout parents (preview empties) are not part of the model: put them at the origin and detach the kept objects
+    view_layer = bpy.context.scene.view_layers[0]
+    for name in keep_objects:
+        p = O[name].parent
+        if p is not None and p.name not in keep_objects:
+            p.location, p.rotation_euler, p.scale = (0, 0, 0), (0, 0, 0), (1, 1, 1)
+    view_layer.update()
+    for name in keep_objects:
+        o = O[name]
+        if o.parent is not None and o.parent.name not in keep_objects:
+            mw = o.matrix_world.copy()
+            o.parent = None
+            o.matrix_world = mw
     for o in list(O):
         if o.name not in keep_objects:
             O.remove(o, do_unlink=True)
-    for o in O:                                             # no preview offsets, visible, no active animation
+    for o in O:                                             # visible, no active animation
         o.hide_set(False)
         o.hide_viewport = False
-        if o.parent is None:
+        if reset_location and o.parent is None:             # preview offsets baked into object locations
             o.location = (0, 0, 0)
         if o.animation_data:
             o.animation_data.action = None
@@ -52,7 +66,7 @@ def run(combined, jobs):
     problems = []
     for job in jobs:
         bpy.ops.wm.open_mainfile(filepath=combined)
-        _prune(set(job["objects"]), set(job.get("actions", [])), job.get("unparent", []))
+        _prune(set(job["objects"]), set(job.get("actions", [])), job.get("unparent", []), job.get("reset_location", True))
         os.makedirs(os.path.dirname(job["target"]), exist_ok=True)
         bpy.ops.wm.save_as_mainfile(filepath=job["target"])
         # verify what was written

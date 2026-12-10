@@ -140,7 +140,8 @@ print(len(files), "files,", round(sum(os.path.getsize(out + f) for f in files) /
 # ---- one .blend per weapon (static mesh + collision + skinned mesh + rig + both attack clips) ----
 import sys
 sys.path.insert(0, os.path.expanduser("~/Desktop/ashfall/Tools/Blender"))
-import split_blends
+import importlib, split_blends
+importlib.reload(split_blends)          # Blender keeps old module versions alive between runs
 split_blends.run(combined, [
     dict(target=f"{root}/Blender/Weapons/Melee/{n}.blend",
          objects=[f"SM_Weapon_{n}", f"UCX_SM_Weapon_{n}_01", f"UCX_SM_Weapon_{n}_02", f"SK_Weapon_{n}", f"Armature_{n}"],

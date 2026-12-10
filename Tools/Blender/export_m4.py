@@ -52,7 +52,8 @@ for f in done: print(f, os.path.getsize(out + f + ".fbx"))
 # ---- one .blend per model ----
 import sys
 sys.path.insert(0, os.path.expanduser("~/Desktop/ashfall/Tools/Blender"))
-import split_blends
+import importlib, split_blends
+importlib.reload(split_blends)          # Blender keeps old module versions alive between runs
 BL = root + "/Blender/Weapons/M4"
 ACT = ["AS_M4_Fire", "AS_M4_FireLast", "AS_M4_Reload", "AS_M4_ReloadEmpty"]
 split_blends.run(combined, [
