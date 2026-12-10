@@ -20,24 +20,24 @@ UAshfallVitalsSettings::UAshfallVitalsSettings()
 
 	// Defaults, editable in Project Settings. A severity of 0.4 is "60 % full" for hunger.
 	HungerTiers = {
-		MakeTier(0.40f, NSLOCTEXT("Ashfall", "HungerMild", "Hungrig"), Mild),
-		MakeTier(0.65f, NSLOCTEXT("Ashfall", "HungerBad", "Sehr hungrig"), Bad),
-		MakeTier(0.85f, NSLOCTEXT("Ashfall", "HungerWorst", "Ausgehungert"), Worst) };
+		MakeTier(0.40f, NSLOCTEXT("Ashfall", "HungerMild", "Hungry"), Mild),
+		MakeTier(0.65f, NSLOCTEXT("Ashfall", "HungerBad", "Very hungry"), Bad),
+		MakeTier(0.85f, NSLOCTEXT("Ashfall", "HungerWorst", "Starving"), Worst) };
 	ThirstTiers = {
-		MakeTier(0.40f, NSLOCTEXT("Ashfall", "ThirstMild", "Durstig"), Mild),
-		MakeTier(0.65f, NSLOCTEXT("Ashfall", "ThirstBad", "Sehr durstig"), Bad),
-		MakeTier(0.85f, NSLOCTEXT("Ashfall", "ThirstWorst", "Ausgetrocknet"), Worst) };
+		MakeTier(0.40f, NSLOCTEXT("Ashfall", "ThirstMild", "Thirsty"), Mild),
+		MakeTier(0.65f, NSLOCTEXT("Ashfall", "ThirstBad", "Very thirsty"), Bad),
+		MakeTier(0.85f, NSLOCTEXT("Ashfall", "ThirstWorst", "Dehydrated"), Worst) };
 	StaminaTiers = {
-		MakeTier(0.70f, NSLOCTEXT("Ashfall", "StaminaMild", "Außer Atem"), Mild),
-		MakeTier(0.90f, NSLOCTEXT("Ashfall", "StaminaBad", "Erschöpft"), Bad) };
+		MakeTier(0.70f, NSLOCTEXT("Ashfall", "StaminaMild", "Out of breath"), Mild),
+		MakeTier(0.90f, NSLOCTEXT("Ashfall", "StaminaBad", "Exhausted"), Bad) };
 	BurdenTiers = {
-		MakeTier(0.01f, NSLOCTEXT("Ashfall", "BurdenMild", "Schwer beladen"), Mild),
-		MakeTier(0.50f, NSLOCTEXT("Ashfall", "BurdenBad", "\u00dcberladen"), Bad),
-		MakeTier(1.00f, NSLOCTEXT("Ashfall", "BurdenWorst", "V\u00f6llig \u00fcberladen"), Worst) };
+		MakeTier(0.01f, NSLOCTEXT("Ashfall", "BurdenMild", "Heavily loaded"), Mild),
+		MakeTier(0.50f, NSLOCTEXT("Ashfall", "BurdenBad", "Overloaded"), Bad),
+		MakeTier(1.00f, NSLOCTEXT("Ashfall", "BurdenWorst", "Fully overloaded"), Worst) };
 	HealthTiers = {
-		MakeTier(0.25f, NSLOCTEXT("Ashfall", "HealthMild", "Leicht verletzt"), Mild),
-		MakeTier(0.50f, NSLOCTEXT("Ashfall", "HealthBad", "Verletzt"), Bad),
-		MakeTier(0.75f, NSLOCTEXT("Ashfall", "HealthWorst", "Schwer verletzt"), Worst) };
+		MakeTier(0.25f, NSLOCTEXT("Ashfall", "HealthMild", "Lightly injured"), Mild),
+		MakeTier(0.50f, NSLOCTEXT("Ashfall", "HealthBad", "Injured"), Bad),
+		MakeTier(0.75f, NSLOCTEXT("Ashfall", "HealthWorst", "Badly injured"), Worst) };
 }
 
 namespace

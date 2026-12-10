@@ -23,7 +23,7 @@ AAshfallLootContainer::AAshfallLootContainer()
 {
 	PrimaryActorTick.bCanEverTick = false;
 	bReplicates = true;
-	ContainerName = NSLOCTEXT("Ashfall", "ContainerName", "Kiste");
+	ContainerName = NSLOCTEXT("Ashfall", "ContainerName", "Crate");
 
 	Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 	SetRootComponent(Root);
@@ -109,7 +109,7 @@ void AAshfallLootContainer::ApplyLook()
 
 FText AAshfallLootContainer::GetTitle() const
 {
-	return bDeathBag ? NSLOCTEXT("Ashfall", "DeathBagName", "Hinterlassene Tasche") : ContainerName;
+	return bDeathBag ? NSLOCTEXT("Ashfall", "DeathBagName", "Dropped bag") : ContainerName;
 }
 
 bool AAshfallLootContainer::IsInReachOf(const AActor* Pawn) const
@@ -122,8 +122,8 @@ bool AAshfallLootContainer::IsInReachOf(const AActor* Pawn) const
 FText AAshfallLootContainer::GetInteractionPrompt_Implementation() const
 {
 	return IsLocked()
-		? FText::Format(NSLOCTEXT("Ashfall", "ContainerBusy", "{0} (wird gerade durchsucht)"), GetTitle())
-		: FText::Format(NSLOCTEXT("Ashfall", "ContainerSearch", "{0} durchsuchen"), GetTitle());
+		? FText::Format(NSLOCTEXT("Ashfall", "ContainerBusy", "{0} (in use)"), GetTitle())
+		: FText::Format(NSLOCTEXT("Ashfall", "ContainerSearch", "Search {0}"), GetTitle());
 }
 
 bool AAshfallLootContainer::CanInteract_Implementation(const APawn* Interactor) const

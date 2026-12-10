@@ -5,7 +5,7 @@
 #include "AshfallAimPromptWidget.generated.h"
 
 /**
- * The line under the crosshair that tells what the interact key does ("[E] Canned Beans aufheben"). Reads the
+ * The line under the crosshair that tells what the interact key does ("[E] Pick up Canned Beans"). Reads the
  * interactable the local character is aiming at, holds no logic of its own and shows nothing while the inventory
  * screen is open.
  */

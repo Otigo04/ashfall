@@ -151,8 +151,8 @@ FText AAshfallItemPickup::GetInteractionPrompt_Implementation() const
 	}
 	const FText Name = Stack.Item->DisplayName;
 	return Stack.Count > 1
-		? FText::Format(NSLOCTEXT("Ashfall", "PickupPromptMany", "{0} x{1} aufheben"), Name, FText::AsNumber(Stack.Count))
-		: FText::Format(NSLOCTEXT("Ashfall", "PickupPrompt", "{0} aufheben"), Name);
+		? FText::Format(NSLOCTEXT("Ashfall", "PickupPromptMany", "Pick up {0} x{1}"), Name, FText::AsNumber(Stack.Count))
+		: FText::Format(NSLOCTEXT("Ashfall", "PickupPrompt", "Pick up {0}"), Name);
 }
 
 bool AAshfallItemPickup::CanInteract_Implementation(const APawn* Interactor) const

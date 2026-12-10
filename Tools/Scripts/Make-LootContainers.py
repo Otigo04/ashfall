@@ -76,6 +76,6 @@ for i, (dx, dy, yaw) in enumerate(offsets):
                                      unreal.Rotator(0, 0, yaw))
     box.set_actor_label("%s%d" % (LABEL_PREFIX, i + 1))
     box.set_editor_property("loot_table", table)
-    box.set_editor_property("container_name", "Kiste")
+    box.set_editor_property("container_name", "Crate")
 unreal.EditorLoadingAndSavingUtils.save_dirty_packages(True, True)
 unreal.log("LootContainers placed: %d near %s" % (len(offsets), base))

@@ -38,10 +38,10 @@ namespace
 	{
 		switch (static_cast<EAshfallEquipSlot>(Index))
 		{
-		case EAshfallEquipSlot::Back: return FText::FromString(TEXT("Rücken"));
-		case EAshfallEquipSlot::Pistol: return FText::FromString(TEXT("Pistole"));
-		case EAshfallEquipSlot::Primary: return FText::FromString(TEXT("Primär"));
-		case EAshfallEquipSlot::Secondary: return FText::FromString(TEXT("Sekundär"));
+		case EAshfallEquipSlot::Back: return FText::FromString(TEXT("Back"));
+		case EAshfallEquipSlot::Pistol: return FText::FromString(TEXT("Pistol"));
+		case EAshfallEquipSlot::Primary: return FText::FromString(TEXT("Primary"));
+		case EAshfallEquipSlot::Secondary: return FText::FromString(TEXT("Secondary"));
 		default: return FText::GetEmpty();
 		}
 	}
@@ -50,17 +50,17 @@ namespace
 	{
 		switch (Stat)
 		{
-		case EAshfallItemStat::Health: return TEXT("Gesundheit");
+		case EAshfallItemStat::Health: return TEXT("Health");
 		case EAshfallItemStat::Hunger: return TEXT("Hunger");
-		case EAshfallItemStat::Thirst: return TEXT("Durst");
-		case EAshfallItemStat::Stamina: return TEXT("Ausdauer");
+		case EAshfallItemStat::Thirst: return TEXT("Thirst");
+		case EAshfallItemStat::Stamina: return TEXT("Stamina");
 		}
 		return FString();
 	}
 
 	FString WeightText(float Kilograms)
 	{
-		return FString::Printf(TEXT("%.1f kg"), Kilograms).Replace(TEXT("."), TEXT(","));
+		return FString::Printf(TEXT("%.1f kg"), Kilograms);
 	}
 
 	/** Breaks text at spaces so no line is longer than Max characters. */
@@ -252,10 +252,10 @@ FText UAshfallInventoryScreen::UseLabel(const UAshfallItemDefinition* Item) cons
 	static const FGameplayTag Food = FGameplayTag::RequestGameplayTag(TEXT("Item.Consumable.Food"), false);
 	static const FGameplayTag Drink = FGameplayTag::RequestGameplayTag(TEXT("Item.Consumable.Drink"), false);
 	static const FGameplayTag Medical = FGameplayTag::RequestGameplayTag(TEXT("Item.Consumable.Medical"), false);
-	if (Item->ItemTags.HasTag(Food)) { return FText::FromString(TEXT("Essen")); }
-	if (Item->ItemTags.HasTag(Drink)) { return FText::FromString(TEXT("Trinken")); }
-	if (Item->ItemTags.HasTag(Medical)) { return FText::FromString(TEXT("Anwenden")); }
-	return FText::FromString(TEXT("Benutzen"));
+	if (Item->ItemTags.HasTag(Food)) { return FText::FromString(TEXT("Eat")); }
+	if (Item->ItemTags.HasTag(Drink)) { return FText::FromString(TEXT("Drink")); }
+	if (Item->ItemTags.HasTag(Medical)) { return FText::FromString(TEXT("Apply")); }
+	return FText::FromString(TEXT("Use"));
 }
 
 void UAshfallInventoryScreen::BuildMenu(const FDrag& Item, const FVector2D& At)
@@ -273,7 +273,7 @@ void UAshfallInventoryScreen::BuildMenu(const FDrag& Item, const FVector2D& At)
 
 	if (Item.bFromLoot)
 	{
-		Menu.Add({ FText::FromString(TEXT("Nehmen")), true, [Bag, Box, Id]
+		Menu.Add({ FText::FromString(TEXT("Take")), true, [Bag, Box, Id]
 		{
 			if (Bag.IsValid() && Box.IsValid()) { Bag->Server_TakeFromContainer(Box.Get(), Id, FIntPoint::ZeroValue, false, true); }
 		} });
@@ -281,7 +281,7 @@ void UAshfallInventoryScreen::BuildMenu(const FDrag& Item, const FVector2D& At)
 	}
 	if (!Item.bFromSlot && Box.IsValid())
 	{
-		Menu.Add({ FText::FromString(TEXT("Hineinlegen")), true, [Bag, Box, Id]
+		Menu.Add({ FText::FromString(TEXT("Put inside")), true, [Bag, Box, Id]
 		{
 			if (Bag.IsValid() && Box.IsValid()) { Bag->Server_PutIntoContainer(Box.Get(), Id, FIntPoint::ZeroValue, false, true); }
 		} });
@@ -294,34 +294,34 @@ void UAshfallInventoryScreen::BuildMenu(const FDrag& Item, const FVector2D& At)
 	{
 		for (const EAshfallEquipSlot Where : Definition->AllowedSlots)
 		{
-			const FText Label = FText::FromString(FString(TEXT("Ausrüsten: ")) + SlotName(static_cast<int32>(Where)).ToString());
+			const FText Label = FText::FromString(FString(TEXT("Equip: ")) + SlotName(static_cast<int32>(Where)).ToString());
 			Menu.Add({ Label, true, [Bag, Id, Where] { if (Bag.IsValid()) { Bag->Server_EquipItem(Id, Where); } } });
 		}
 		if (Definition->Size.X != Definition->Size.Y)
 		{
 			const FIntPoint Cell = Item.Stack.Cell;
 			const bool bTurned = !Item.Stack.bRotated;
-			Menu.Add({ FText::FromString(TEXT("Drehen")), true, [Bag, Id, Cell, bTurned] { if (Bag.IsValid()) { Bag->Server_MoveItem(Id, Cell, bTurned); } } });
+			Menu.Add({ FText::FromString(TEXT("Rotate")), true, [Bag, Id, Cell, bTurned] { if (Bag.IsValid()) { Bag->Server_MoveItem(Id, Cell, bTurned); } } });
 		}
 	}
 	else
 	{
 		const EAshfallEquipSlot Where = Item.Slot;
-		Menu.Add({ FText::FromString(TEXT("Ablegen")), true, [Bag, Where] { if (Bag.IsValid()) { Bag->Server_UnequipItem(Where); } } });
+		Menu.Add({ FText::FromString(TEXT("Unequip")), true, [Bag, Where] { if (Bag.IsValid()) { Bag->Server_UnequipItem(Where); } } });
 	}
 	if (!Item.bFromSlot)
 	{
 		const int32 Count = Item.Stack.Count;
 		if (Count > 1)
 		{
-			Menu.Add({ FText::FromString(TEXT("Eins wegwerfen")), true, [Bag, Id] { if (Bag.IsValid()) { Bag->Server_DropItem(Id, 1); } } });
+			Menu.Add({ FText::FromString(TEXT("Drop one")), true, [Bag, Id] { if (Bag.IsValid()) { Bag->Server_DropItem(Id, 1); } } });
 		}
-		const FString All = Count > 1 ? TEXT("Alle wegwerfen") : TEXT("Wegwerfen");
+		const FString All = Count > 1 ? TEXT("Drop all") : TEXT("Drop");
 		Menu.Add({ FText::FromString(All), true, [Bag, Id, Count] { if (Bag.IsValid()) { Bag->Server_DropItem(Id, Count); } } });
 	}
 	if (Menu.IsEmpty())
 	{
-		Menu.Add({ FText::FromString(TEXT("Keine Aktion möglich")), false, TFunction<void()>() });
+		Menu.Add({ FText::FromString(TEXT("No action available")), false, TFunction<void()>() });
 	}
 }
 
@@ -682,7 +682,7 @@ int32 UAshfallInventoryScreen::NativePaint(const FPaintArgs& Args, const FGeomet
 	// ---- equipment
 	Rect(Layout.EquipPanel, PanelColor, L + 1);
 	Frame(Layout.EquipPanel, EdgeColor, L + 2);
-	Text(TEXT("AUSRÜSTUNG"), 14, Layout.EquipPanel.Min + FVector2D(Pad, 8), AccentColor, L + 3);
+	Text(TEXT("EQUIPMENT"), 14, Layout.EquipPanel.Min + FVector2D(Pad, 8), AccentColor, L + 3);
 	for (int32 i = 0; i < SlotCount; ++i)
 	{
 		const EAshfallEquipSlot Which = static_cast<EAshfallEquipSlot>(i);
@@ -713,7 +713,7 @@ int32 UAshfallInventoryScreen::NativePaint(const FPaintArgs& Args, const FGeomet
 	// ---- bag
 	Rect(Layout.BagPanel, PanelColor, L + 1);
 	Frame(Layout.BagPanel, EdgeColor, L + 2);
-	Text(TEXT("INVENTAR"), 14, Layout.BagPanel.Min + FVector2D(Pad, 8), AccentColor, L + 3);
+	Text(TEXT("INVENTORY"), 14, Layout.BagPanel.Min + FVector2D(Pad, 8), AccentColor, L + 3);
 	for (int32 Y = 0; Y < Bag->GridSize.Y; ++Y)
 	{
 		for (int32 X = 0; X < Bag->GridSize.X; ++X)
@@ -731,7 +731,7 @@ int32 UAshfallInventoryScreen::NativePaint(const FPaintArgs& Args, const FGeomet
 		const FVector2D Min = Layout.Grid.Min + FVector2D(Stack.Cell.X, Stack.Cell.Y) * C;
 		DrawItem(Stack, FBox2D(Min, Min + FVector2D(Footprint.X, Footprint.Y) * C), 1.f, L + 5);
 	}
-	Text(FString(TEXT("Gewicht: ")) + WeightText(Bag->GetWeight()), 12, FVector2D(Layout.Grid.Min.X, Layout.Grid.Max.Y + 10), TextColor, L + 3);
+	Text(FString(TEXT("Weight: ")) + WeightText(Bag->GetWeight()), 12, FVector2D(Layout.Grid.Min.X, Layout.Grid.Max.Y + 10), TextColor, L + 3);
 
 	// ---- loot panel (a container is open)
 	const UAshfallInventoryComponent* LootBox = Loot.Get();
@@ -760,7 +760,7 @@ int32 UAshfallInventoryScreen::NativePaint(const FPaintArgs& Args, const FGeomet
 		const bool bHot = Layout.TakeAll.IsInside(Mouse) && Menu.IsEmpty();
 		Rect(Layout.TakeAll, bHot ? FLinearColor(0.05f, 0.045f, 0.03f, 1.f) : CellColor, L + 3);
 		Frame(Layout.TakeAll, bHot ? AccentColor : EdgeColor, L + 4);
-		Text(TEXT("Alles nehmen"), 12, Layout.TakeAll.Min + FVector2D(12, 4), bHot ? AccentColor : TextColor, L + 5);
+		Text(TEXT("Take all"), 12, Layout.TakeAll.Min + FVector2D(12, 4), bHot ? AccentColor : TextColor, L + 5);
 	}
 
 	// ---- where a drag would land
@@ -799,7 +799,7 @@ int32 UAshfallInventoryScreen::NativePaint(const FPaintArgs& Args, const FGeomet
 		const UAshfallItemDefinition* Definition = Hover.Stack.Item;
 		TArray<FString> Lines;
 		Wrap(Definition->Description.ToString(), 38, Lines);
-		Lines.Add(FString(TEXT("Gewicht: ")) + WeightText(Definition->Weight) + (Hover.Stack.Count > 1 ? TEXT(" pro Stück") : TEXT("")));
+		Lines.Add(FString(TEXT("Weight: ")) + WeightText(Definition->Weight) + (Hover.Stack.Count > 1 ? TEXT(" each") : TEXT("")));
 		for (const FAshfallItemEffect& Effect : Definition->Effects)
 		{
 			if (!FMath::IsNearlyZero(Effect.Amount))
