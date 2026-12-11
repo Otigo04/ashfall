@@ -3,12 +3,14 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
 #include "Combat/AshfallHealthComponent.h"   // FAshfallDamageInfo for the death handler
+#include "Player/AshfallInteractable.h"
 #include "AshfallCharacter.generated.h"
 
 class AAshfallPlayerState;
 class UAshfallHealthComponent;
 class UAshfallFirearmComponent;
 class UAshfallMeleeComponent;
+class UAshfallDownedComponent;
 class UAshfallInventoryComponent;
 class UAshfallSurvivalStatsComponent;
 class UAshfallShoulderViewComponent;
@@ -27,7 +29,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FAshfallOnFlashlightChanged, bool, b
  *  - Interaction: local trace only for focus feedback; the use itself is a server RPC on the controller.
  */
 UCLASS()
-class ASHFALL_API AAshfallCharacter : public ACharacter
+class ASHFALL_API AAshfallCharacter : public ACharacter, public IAshfallInteractable
 {
 	GENERATED_BODY()
 
@@ -53,6 +55,18 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Ashfall|Interaction")
 	float GetInteractionMaxDistance() const { return InteractionMaxDistance; }
+
+	/** Down but not out (see UAshfallDownedComponent). Valid on every machine. */
+	UFUNCTION(BlueprintPure, Category = "Ashfall|Life")
+	bool IsDowned() const;
+
+	UAshfallDownedComponent* GetDowned() const { return Downed; }
+
+	// IAshfallInteractable: only a downed player is a target (hold to revive); the revive itself has its own RPCs
+	virtual FText GetInteractionPrompt_Implementation() const override;
+	virtual bool CanInteract_Implementation(const APawn* Interactor) const override { return false; }
+	virtual void Interact_Implementation(APawn* Interactor) override {}
+	virtual FGameplayTag GetInteractionTag_Implementation() const override { return FGameplayTag(); }
 
 	/** View rotation of this player, valid for local, server and remote copies. */
 	UFUNCTION(BlueprintPure, Category = "Ashfall|Look")
@@ -83,6 +97,10 @@ protected:
 	/** Drawn weapon, aiming, firing and reloading; server authoritative. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<UAshfallFirearmComponent> Firearm;
+
+	/** Downed state, bleed-out and being revived; server authoritative. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
+	TObjectPtr<UAshfallDownedComponent> Downed;
 
 	/** Swinging the melee weapon of the Primary slot; server authoritative. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")

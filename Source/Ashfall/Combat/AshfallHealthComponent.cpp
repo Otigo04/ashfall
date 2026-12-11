@@ -27,6 +27,7 @@ void UAshfallHealthComponent::GetLifetimeReplicatedProps(TArray<FLifetimePropert
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(UAshfallHealthComponent, Health);
+	DOREPLIFETIME(UAshfallHealthComponent, bDowned);
 }
 
 void UAshfallHealthComponent::BeginPlay()
@@ -118,7 +119,7 @@ void UAshfallHealthComponent::SetRegen(float PerSecond, float Delay)
 
 void UAshfallHealthComponent::Heal(float Amount)
 {
-	if (GetOwner()->HasAuthority() && !IsDead() && Amount > 0.f)
+	if (GetOwner()->HasAuthority() && !IsDead() && !bDowned && Amount > 0.f)
 	{
 		ApplyHealth(Health + Amount);
 	}
@@ -134,7 +135,7 @@ bool UAshfallHealthComponent::AreAllies(const AActor* A, const AActor* B)
 bool UAshfallHealthComponent::IsAliveActor(const AActor* Actor)
 {
 	const UAshfallHealthComponent* Component = Actor ? Actor->FindComponentByClass<UAshfallHealthComponent>() : nullptr;
-	return Component && !Component->IsDead();
+	return Component && !Component->IsDead() && !Component->IsDowned();
 }
 
 void UAshfallHealthComponent::HandlePointDamage(AActor*, float Damage, AController* InstigatedBy, FVector HitLocation,
@@ -176,9 +177,9 @@ void UAshfallHealthComponent::HandleAnyDamage(AActor* DamagedActor, float Damage
 		return;
 	}
 	const APawn* Attacker = InstigatedBy ? InstigatedBy->GetPawn() : nullptr;
-	if (IsDead() || bInvulnerable || Damage <= 0.f)
+	if (IsDead() || bDowned || bInvulnerable || Damage <= 0.f)
 	{
-		return;
+		return;   // a downed player can only bleed out
 	}
 	if (Attacker && Attacker != DamagedActor && AreAllies(Attacker, DamagedActor))
 	{
@@ -196,12 +197,44 @@ void UAshfallHealthComponent::HandleAnyDamage(AActor* DamagedActor, float Damage
 		Info.Amount *= HeadshotMultiplier;
 	}
 	NoteDamageTime();
+	if (Health - Info.Amount <= 0.f && CanGoDown.IsBound() && CanGoDown.Execute(Info))
+	{
+		bDowned = true;
+		ApplyHealth(FMath::Clamp(UAshfallCombatSettings::Get()->DownedHealth, 1.f, MaxHealth));
+		OnDamaged.Broadcast(Info);
+		OnDowned.Broadcast(Info);
+		return;
+	}
 	ApplyHealth(Health - Info.Amount);
 	OnDamaged.Broadcast(Info);
 	if (IsDead())
 	{
 		OnDeath.Broadcast(Info);
 	}
+}
+
+void UAshfallHealthComponent::Kill()
+{
+	if (!GetOwner()->HasAuthority() || IsDead())
+	{
+		return;
+	}
+	bDowned = false;
+	FAshfallDamageInfo Info;
+	Info.Amount = Health;
+	Info.Location = GetOwner()->GetActorLocation();
+	ApplyHealth(0.f);
+	OnDeath.Broadcast(Info);
+}
+
+void UAshfallHealthComponent::Revive(float HealthShare)
+{
+	if (!GetOwner()->HasAuthority() || IsDead() || !bDowned)
+	{
+		return;
+	}
+	bDowned = false;
+	ApplyHealth(MaxHealth * FMath::Clamp(HealthShare, 0.01f, 1.f));
 }
 
 // ---------------------------------------------------------------- debug commands (not in shipping)

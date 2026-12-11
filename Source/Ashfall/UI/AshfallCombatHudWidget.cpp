@@ -1,12 +1,16 @@
 #include "UI/AshfallCombatHudWidget.h"
 
+#include "Combat/AshfallDownedComponent.h"
 #include "Combat/AshfallFirearmComponent.h"
 #include "Combat/AshfallWeaponDefinition.h"
 #include "Player/AshfallCharacter.h"
+#include "Core/AshfallGameState.h"
 #include "Player/AshfallPlayerController.h"
+#include "Player/AshfallPlayerState.h"
 
 #include "Camera/PlayerCameraManager.h"
 #include "Fonts/FontMeasure.h"
+#include "GameFramework/GameStateBase.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Rendering/DrawElements.h"
 #include "Styling/CoreStyle.h"
@@ -20,12 +24,126 @@ namespace
 	constexpr float MarkerGap = 5.f;
 	constexpr float MarginX = 40.f;
 	constexpr float MarginY = 40.f;
+
+	constexpr float BarWidth = 260.f;
+	constexpr float BarHeight = 10.f;
+
+	/** Life state overlays: downed, being revived, dead, game over. Draws what the replicated state says, nothing else. */
+	int32 PaintLifeState(const AAshfallPlayerController& Controller, const FGeometry& Geometry, FSlateWindowElementList& Out, int32 Layer)
+	{
+		const FVector2D Size = Geometry.GetLocalSize();
+		const FSlateBrush* White = FCoreStyle::Get().GetBrush("WhiteBrush");
+		const TSharedRef<FSlateFontMeasure> Measure = FSlateApplication::Get().GetRenderer()->GetFontMeasureService();
+		const FSlateFontInfo Huge = FCoreStyle::GetDefaultFontStyle("Bold", 34);
+		const FSlateFontInfo Big = FCoreStyle::GetDefaultFontStyle("Bold", 18);
+		const FSlateFontInfo Small = FCoreStyle::GetDefaultFontStyle("Regular", 13);
+		auto Box = [&](const FVector2D& At, const FVector2D& Extent, const FLinearColor& Color, int32 L)
+		{
+			FSlateDrawElement::MakeBox(Out, L, Geometry.ToPaintGeometry(Extent, FSlateLayoutTransform(At)), White, ESlateDrawEffect::None, Color);
+		};
+		auto CenteredText = [&](const FString& Text, const FSlateFontInfo& Font, const FVector2D& Center, const FLinearColor& Color, int32 L)
+		{
+			const FVector2D Extent = Measure->Measure(Text, Font);
+			FSlateDrawElement::MakeText(Out, L, Geometry.ToPaintGeometry(Extent, FSlateLayoutTransform(Center - Extent * 0.5)), Text, Font, ESlateDrawEffect::None, Color);
+		};
+		auto Bar = [&](const FVector2D& Center, float Fraction, const FLinearColor& Color, int32 L)
+		{
+			const FVector2D At = Center - FVector2D(BarWidth * 0.5f, BarHeight * 0.5f);
+			Box(At - FVector2D(2.f, 2.f), FVector2D(BarWidth + 4.f, BarHeight + 4.f), FLinearColor(0.f, 0.f, 0.f, 0.7f), L);
+			Box(At, FVector2D(BarWidth * FMath::Clamp(Fraction, 0.f, 1.f), BarHeight), Color, L + 1);
+		};
+
+		const UWorld* World = Controller.GetWorld();
+		const AGameStateBase* GameState = World ? World->GetGameState() : nullptr;
+		const AAshfallGameState* Shared = Cast<AAshfallGameState>(GameState);
+		const AAshfallPlayerState* Mine = Controller.GetPlayerState<AAshfallPlayerState>();
+		const float Now = GameState ? GameState->GetServerWorldTimeSeconds() : 0.f;
+		const AAshfallCharacter* Body = Cast<AAshfallCharacter>(Controller.GetPawn());
+		const UAshfallDownedComponent* OwnDowned = Body ? Body->GetDowned() : nullptr;
+
+		// team mates who are down: a marker with their remaining time above them
+		if (GameState)
+		{
+			for (const APlayerState* PS : GameState->PlayerArray)
+			{
+				const AAshfallCharacter* Mate = PS ? Cast<AAshfallCharacter>(PS->GetPawn()) : nullptr;
+				if (!Mate || Mate == Body || !Mate->IsDowned())
+				{
+					continue;
+				}
+				FVector2D Screen;
+				if (Controller.ProjectWorldLocationToScreen(Mate->GetActorLocation() + FVector(0.f, 0.f, 90.f), Screen, true))
+				{
+					const float Scale = Geometry.GetAbsoluteSize().X > 0.f ? Size.X / Geometry.GetAbsoluteSize().X : 1.f;
+					const FVector2D At = Screen * Scale;
+					const UAshfallDownedComponent* MateDowned = Mate->GetDowned();
+					CenteredText(FString::Printf(TEXT("%s - DOWNED %.0f s"), *PS->GetPlayerName(), MateDowned->GetBleedOutRemaining()),
+						Small, At, FLinearColor(1.f, 0.35f, 0.3f), Layer + 2);
+				}
+			}
+		}
+
+		// the helper: progress while holding the key on a downed team mate
+		const AAshfallCharacter* Aimed = Body ? Cast<AAshfallCharacter>(Body->GetFocusedInteractable()) : nullptr;
+		if (const UAshfallDownedComponent* AimedDowned = Aimed ? Aimed->GetDowned() : nullptr; AimedDowned && AimedDowned->IsDowned())
+		{
+			const float Progress = AimedDowned->GetReviveProgress();
+			if (Progress >= 0.f && AimedDowned->GetReviver() == Mine)
+			{
+				CenteredText(TEXT("Reviving..."), Big, FVector2D(Size.X * 0.5f, Size.Y * 0.58f), FLinearColor::White, Layer + 3);
+				Bar(FVector2D(Size.X * 0.5f, Size.Y * 0.62f), Progress, FLinearColor(0.4f, 0.9f, 0.45f), Layer + 3);
+			}
+		}
+
+		if (Shared && Shared->IsGameOver())
+		{
+			Box(FVector2D::ZeroVector, Size, FLinearColor(0.f, 0.f, 0.f, 0.7f), Layer + 4);
+			CenteredText(TEXT("GAME OVER"), Huge, Size * FVector2D(0.5, 0.42), FLinearColor(0.9f, 0.2f, 0.15f), Layer + 5);
+			CenteredText(Controller.HasAuthority() ? TEXT("Press ENTER to restart") : TEXT("Waiting for the host to restart"),
+				Big, Size * FVector2D(0.5, 0.52), FLinearColor::White, Layer + 5);
+			return Layer + 6;
+		}
+		if (OwnDowned && OwnDowned->IsDowned())
+		{
+			Box(FVector2D::ZeroVector, Size, FLinearColor(0.35f, 0.f, 0.f, 0.22f), Layer + 4);
+			CenteredText(TEXT("DOWNED"), Huge, Size * FVector2D(0.5, 0.2), FLinearColor(0.95f, 0.25f, 0.2f), Layer + 5);
+			CenteredText(FString::Printf(TEXT("Bleeding out in %.0f s"), OwnDowned->GetBleedOutRemaining()), Big, Size * FVector2D(0.5, 0.27), FLinearColor::White, Layer + 5);
+			const float Progress = OwnDowned->GetReviveProgress();
+			if (Progress >= 0.f)
+			{
+				CenteredText(TEXT("A team mate is helping you"), Small, Size * FVector2D(0.5, 0.32), FLinearColor(0.6f, 1.f, 0.65f), Layer + 5);
+				Bar(Size * FVector2D(0.5, 0.35), Progress, FLinearColor(0.4f, 0.9f, 0.45f), Layer + 5);
+			}
+		}
+		else if (Mine && Mine->GetLifeState() == EAshfallLifeState::Dead)
+		{
+			Box(FVector2D::ZeroVector, Size, FLinearColor(0.f, 0.f, 0.f, 0.45f), Layer + 4);
+			CenteredText(TEXT("YOU DIED"), Huge, Size * FVector2D(0.5, 0.4), FLinearColor(0.9f, 0.2f, 0.15f), Layer + 5);
+			if (Mine->GetRespawnEndTime() > 0.f)
+			{
+				CenteredText(FString::Printf(TEXT("Respawn in %.0f s"), FMath::Max(0.f, Mine->GetRespawnEndTime() - Now)),
+					Big, Size * FVector2D(0.5, 0.48), FLinearColor::White, Layer + 5);
+			}
+			if (const APawn* Watched = Cast<APawn>(Controller.GetViewTarget()); Watched && Watched != Controller.GetPawn() && Watched->GetPlayerState())
+			{
+				CenteredText(FString::Printf(TEXT("Watching %s"), *Watched->GetPlayerState()->GetPlayerName()),
+					Small, Size * FVector2D(0.5, 0.54), FLinearColor(0.85f, 0.85f, 0.85f), Layer + 5);
+			}
+		}
+		return Layer + 6;
+	}
 }
 
 int32 UAshfallCombatHudWidget::NativePaint(const FPaintArgs& Args, const FGeometry& AllottedGeometry, const FSlateRect& MyCullingRect,
 	FSlateWindowElementList& OutDrawElements, int32 LayerId, const FWidgetStyle& InWidgetStyle, bool bParentEnabled) const
 {
 	LayerId = Super::NativePaint(Args, AllottedGeometry, MyCullingRect, OutDrawElements, LayerId, InWidgetStyle, bParentEnabled);
+
+	const AAshfallPlayerController* LifeController = Cast<AAshfallPlayerController>(GetOwningPlayer());
+	if (LifeController)
+	{
+		PaintLifeState(*LifeController, AllottedGeometry, OutDrawElements, LayerId + 10);
+	}
 
 	const AAshfallPlayerController* Controller = Cast<AAshfallPlayerController>(GetOwningPlayer());
 	const AAshfallCharacter* Body = Controller ? Cast<AAshfallCharacter>(Controller->GetPawn()) : nullptr;

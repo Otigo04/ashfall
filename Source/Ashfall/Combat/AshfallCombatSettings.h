@@ -40,6 +40,43 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Firearms", meta = (ClampMin = "1"))
 	float FullMoveSpreadSpeed = 300.f;
 
+	// ---- Downed, revive, death (players)
+	/** At 0 health a player goes down (and can be revived) instead of dying, as long as a team mate is up. Off = death at once. */
+	UPROPERTY(Config, EditAnywhere, Category = "Downed", meta = (ClampMin = "0"))
+	bool bAllowDowned = true;
+
+	/** Seconds a downed player lasts without help. */
+	UPROPERTY(Config, EditAnywhere, Category = "Downed", meta = (ClampMin = "1"))
+	float BleedOutSeconds = 60.f;
+
+	/** Health a downed player has (kept above 0 so the body is not "dead"). Nothing hurts a downed player. */
+	UPROPERTY(Config, EditAnywhere, Category = "Downed", meta = (ClampMin = "1"))
+	float DownedHealth = 1.f;
+
+	/** Crawl speed of a downed player (cm/s). */
+	UPROPERTY(Config, EditAnywhere, Category = "Downed", meta = (ClampMin = "0"))
+	float DownedMoveSpeed = 70.f;
+
+	/** How long a helper has to hold the key. */
+	UPROPERTY(Config, EditAnywhere, Category = "Revive", meta = (ClampMin = "0.5"))
+	float ReviveSeconds = 6.f;
+
+	/** Share of the maximum health a revived player gets back. */
+	UPROPERTY(Config, EditAnywhere, Category = "Revive", meta = (ClampMin = "0.01", ClampMax = "1"))
+	float ReviveHealthShare = 0.3f;
+
+	/** The helper uses up one medical item (Item.Consumable.Medical) from the bag. Without one the revive is refused. */
+	UPROPERTY(Config, EditAnywhere, Category = "Revive")
+	bool bReviveConsumesMedical = true;
+
+	/** The helper must stay this close (cm) while reviving. */
+	UPROPERTY(Config, EditAnywhere, Category = "Revive", meta = (ClampMin = "50"))
+	float ReviveMaxDistanceCm = 220.f;
+
+	/** A dead player comes back at the start (without gear) after this many seconds, unless the whole group is down or dead. */
+	UPROPERTY(Config, EditAnywhere, Category = "Death", meta = (ClampMin = "1"))
+	float RespawnSeconds = 60.f;
+
 	// ---- Melee
 	/** A swing that starts this early (seconds) before the previous one has finished is still accepted (network jitter). */
 	UPROPERTY(Config, EditAnywhere, Category = "Melee", meta = (ClampMin = "0"))

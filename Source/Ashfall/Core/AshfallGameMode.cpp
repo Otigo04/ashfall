@@ -1,5 +1,8 @@
 #include "Core/AshfallGameMode.h"
 
+#include "Combat/AshfallCombatSettings.h"
+#include "Combat/AshfallDownedComponent.h"
+#include "Combat/AshfallHealthComponent.h"
 #include "Core/AshfallGameState.h"
 #include "Core/AshfallLog.h"
 #include "EngineUtils.h"
@@ -7,6 +10,8 @@
 #include "Player/AshfallCharacter.h"
 #include "Player/AshfallPlayerController.h"
 #include "Player/AshfallPlayerState.h"
+#include "Engine/World.h"
+#include "GameFramework/GameStateBase.h"
 #include "TimerManager.h"
 
 AAshfallGameMode::AAshfallGameMode()
@@ -141,6 +146,7 @@ void AAshfallGameMode::PostLogin(APlayerController* NewPlayer)
 		PS ? *PS->GetPlayerName() : TEXT("?"),
 		PS ? *PS->GetUniqueId().ToString() : TEXT("none"),
 		GameState ? GameState->PlayerArray.Num() : 0);
+	BindPlayerState(PS);
 }
 
 void AAshfallGameMode::Logout(AController* Exiting)
@@ -150,22 +156,159 @@ void AAshfallGameMode::Logout(AController* Exiting)
 		PS ? *PS->GetPlayerName() : TEXT("?"),
 		PS ? *PS->GetUniqueId().ToString() : TEXT("none"));
 	ClaimedStarts.Remove(Exiting);
+	if (FTimerHandle* Handle = RespawnTimers.Find(Exiting))
+	{
+		GetWorldTimerManager().ClearTimer(*Handle);
+		RespawnTimers.Remove(Exiting);
+	}
 	Super::Logout(Exiting);
+	CheckGroupWipe();   // the last one standing may have been the one who left
+}
+
+void AAshfallGameMode::BindPlayerState(APlayerState* PS)
+{
+	if (AAshfallPlayerState* Mine = Cast<AAshfallPlayerState>(PS))
+	{
+		Mine->OnLifeStateChanged.AddUniqueDynamic(this, &AAshfallGameMode::HandleLifeStateChanged);
+	}
+}
+
+void AAshfallGameMode::HandleLifeStateChanged(AAshfallPlayerState* PlayerState, EAshfallLifeState NewState)
+{
+	if (!PlayerState)
+	{
+		return;
+	}
+	if (NewState == EAshfallLifeState::Dead)
+	{
+		if (AController* PlayerOwner = Cast<AController>(PlayerState->GetOwner()))
+		{
+			RequestRespawn(PlayerOwner);
+		}
+	}
+	CheckGroupWipe();
+	UpdateSpectators();
+}
+
+void AAshfallGameMode::CheckGroupWipe()
+{
+	AAshfallGameState* State = GetGameState<AAshfallGameState>();
+	if (!HasAuthority() || !State || State->IsGameOver() || State->PlayerArray.IsEmpty())
+	{
+		return;
+	}
+	for (const APlayerState* PS : State->PlayerArray)
+	{
+		const AAshfallPlayerState* Mine = Cast<AAshfallPlayerState>(PS);
+		if (Mine && Mine->IsAlive())
+		{
+			return;   // somebody is still up
+		}
+	}
+	UE_LOG(LogAshfall, Log, TEXT("GameMode: the whole group is down or dead. Game over."));
+	State->SetGameOver(true);
+	for (TPair<TWeakObjectPtr<AController>, FTimerHandle>& Pair : RespawnTimers)
+	{
+		GetWorldTimerManager().ClearTimer(Pair.Value);
+	}
+	RespawnTimers.Empty();
+	for (const APlayerState* PS : State->PlayerArray)
+	{
+		if (const APawn* Pawn = PS ? PS->GetPawn() : nullptr)
+		{
+			if (UAshfallDownedComponent* Downed = Pawn->FindComponentByClass<UAshfallDownedComponent>())
+			{
+				Downed->ServerForceDeath();
+			}
+		}
+		if (AAshfallPlayerState* Mine = const_cast<AAshfallPlayerState*>(Cast<AAshfallPlayerState>(PS)))
+		{
+			Mine->SetRespawnEndTime(0.f);
+		}
+	}
+}
+
+void AAshfallGameMode::UpdateSpectators()
+{
+	const AGameStateBase* State = GameState;
+	if (!State)
+	{
+		return;
+	}
+	for (const APlayerState* PS : State->PlayerArray)
+	{
+		const AAshfallPlayerState* Mine = Cast<AAshfallPlayerState>(PS);
+		APlayerController* PC = Mine ? Cast<APlayerController>(Mine->GetOwner()) : nullptr;
+		if (!PC || Mine->GetLifeState() != EAshfallLifeState::Dead)
+		{
+			continue;
+		}
+		// keep the current target while it lives, else the first team mate who is up
+		const AActor* Current = PC->GetViewTarget();
+		const AAshfallPlayerState* CurrentState = Current && Current != PC->GetPawn() ? Cast<AAshfallPlayerState>(Cast<APawn>(Current) ? Cast<APawn>(Current)->GetPlayerState() : nullptr) : nullptr;
+		if (CurrentState && CurrentState != Mine && CurrentState->IsAlive())
+		{
+			continue;
+		}
+		for (const APlayerState* Other : State->PlayerArray)
+		{
+			const AAshfallPlayerState* Mate = Cast<AAshfallPlayerState>(Other);
+			if (Mate && Mate != Mine && Mate->IsAlive() && Mate->GetPawn())
+			{
+				PC->SetViewTargetWithBlend(Mate->GetPawn(), 0.5f);
+				break;
+			}
+		}
+	}
 }
 
 void AAshfallGameMode::RequestRespawn(AController* Controller)
 {
-	if (!HasAuthority() || !IsValid(Controller) || !bAllowRespawn)
+	AAshfallGameState* State = GetGameState<AAshfallGameState>();
+	if (!HasAuthority() || !IsValid(Controller) || !bAllowRespawn || (State && State->IsGameOver()))
 	{
 		return;
 	}
-	TWeakObjectPtr<AController> WeakController(Controller);
-	FTimerHandle Handle;
-	GetWorldTimerManager().SetTimer(Handle, FTimerDelegate::CreateWeakLambda(this, [this, WeakController]()
+	const float Delay = UAshfallCombatSettings::Get()->RespawnSeconds;
+	if (AAshfallPlayerState* PS = Controller->GetPlayerState<AAshfallPlayerState>())
+	{
+		PS->SetRespawnEndTime((State ? State->GetServerWorldTimeSeconds() : GetWorld()->GetTimeSeconds()) + Delay);
+	}
+	FTimerHandle& Handle = RespawnTimers.FindOrAdd(Controller);
+	GetWorldTimerManager().SetTimer(Handle, FTimerDelegate::CreateWeakLambda(this, [this, WeakController = TWeakObjectPtr<AController>(Controller)]()
 	{
 		if (AController* Target = WeakController.Get())
 		{
-			RestartPlayer(Target);
+			RespawnNow(Target);
 		}
-	}), FMath::Max(RespawnDelaySeconds, 0.01f), false);
+	}), FMath::Max(Delay, 0.01f), false);
+}
+
+void AAshfallGameMode::RespawnNow(AController* Controller)
+{
+	RespawnTimers.Remove(Controller);
+	const AAshfallGameState* State = GetGameState<AAshfallGameState>();
+	AAshfallPlayerState* PS = Controller ? Controller->GetPlayerState<AAshfallPlayerState>() : nullptr;
+	if (!PS || PS->GetLifeState() != EAshfallLifeState::Dead || (State && State->IsGameOver()))
+	{
+		return;
+	}
+	// the old body stays as a corpse next to its death bag; the player gets a fresh one at a start, without gear
+	if (APawn* Corpse = Controller->GetPawn())
+	{
+		Controller->UnPossess();
+		Corpse->SetLifeSpan(CorpseLifeSeconds);
+	}
+	PS->SetRespawnEndTime(0.f);
+	PS->SetLifeState(EAshfallLifeState::Alive);
+	RestartPlayer(Controller);
+	UE_LOG(LogAshfall, Log, TEXT("GameMode: '%s' respawned."), *PS->GetPlayerName());
+}
+
+void AAshfallGameMode::RestartRun()
+{
+	if (HasAuthority() && GetWorld())
+	{
+		GetWorld()->ServerTravel(TEXT("?restart"), false);   // same map, same options (stays a listen server)
+	}
 }

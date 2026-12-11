@@ -27,6 +27,10 @@ struct FAshfallDamageInfo
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FAshfallOnDamaged, const FAshfallDamageInfo&, Info);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FAshfallOnDeath, const FAshfallDamageInfo&, Info);
+/** A lethal hit that put the owner down instead of killing it (players with a team mate up). */
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FAshfallOnDowned, const FAshfallDamageInfo&, Info);
+/** Asked on the server before a lethal hit kills: return true to go down instead. */
+DECLARE_DELEGATE_RetVal_OneParam(bool, FAshfallCanGoDown, const FAshfallDamageInfo&);
 /** Any change of the health value, on the server when it happens and on clients when the new value arrives. */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FAshfallOnHealthChanged, float, NewHealth, float, OldHealth);
 
@@ -58,11 +62,20 @@ public:
 
 	UPROPERTY(BlueprintAssignable, Category = "Health") FAshfallOnDamaged OnDamaged;
 	UPROPERTY(BlueprintAssignable, Category = "Health") FAshfallOnDeath OnDeath;
+	UPROPERTY(BlueprintAssignable, Category = "Health") FAshfallOnDowned OnDowned;
+	/** Set by whoever manages downing (the downed component); unbound = every lethal hit kills. Server only. */
+	FAshfallCanGoDown CanGoDown;
 	UPROPERTY(BlueprintAssignable, Category = "Health") FAshfallOnHealthChanged OnHealthChanged;
 
 	UFUNCTION(BlueprintPure, Category = "Health") float GetHealth() const { return Health; }
 	UFUNCTION(BlueprintPure, Category = "Health") float GetHealthShare() const { return Health / FMath::Max(MaxHealth, 1.f); }
 	UFUNCTION(BlueprintPure, Category = "Health") bool IsDead() const { return Health <= 0.f; }
+	/** Down but not out: health is above 0, nothing can hurt it, it cannot act. Replicated. */
+	UFUNCTION(BlueprintPure, Category = "Health") bool IsDowned() const { return bDowned; }
+	/** Server only: the end of a downed player. */
+	void Kill();
+	/** Server only: a downed player gets up with this share of the maximum health. */
+	void Revive(float HealthShare);
 	/** Server only. */
 	UFUNCTION(BlueprintCallable, Category = "Health") void Heal(float Amount);
 	/** Server only. Changes the regeneration at run time and wakes the (otherwise sleeping) regeneration tick. */
@@ -85,6 +98,7 @@ private:
 		AController* InstigatedBy, AActor* DamageCauser);
 
 	UPROPERTY(ReplicatedUsing = OnRep_Health) float Health = 100.f;
+	UPROPERTY(Replicated) bool bDowned = false;
 	UFUNCTION() void OnRep_Health(float OldHealth);
 	/** Single place that changes the value on the server and tells the listeners. */
 	void ApplyHealth(float NewHealth);

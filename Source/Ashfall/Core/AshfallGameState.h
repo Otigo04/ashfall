@@ -38,6 +38,13 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Ashfall|World")
 	float GetSurvivalRateMultiplier() const { return SurvivalRateMultiplier; }
 
+	/** The whole group is down or dead: the run is over until the host restarts. */
+	UFUNCTION(BlueprintPure, Category = "Ashfall|World")
+	bool IsGameOver() const { return bGameOver; }
+
+	/** Server only. */
+	void SetGameOver(bool bNewGameOver);
+
 	/** Server only. */
 	UFUNCTION(BlueprintCallable, Category = "Ashfall|World")
 	void SetWeatherState(FGameplayTag NewWeather);
@@ -83,6 +90,9 @@ protected:
 
 	UPROPERTY(ReplicatedUsing = OnRep_SharedQuestStage)
 	int32 SharedQuestStage = 0;
+
+	UPROPERTY(Replicated)
+	bool bGameOver = false;
 
 	UFUNCTION()
 	void OnRep_TimeOfDay();

@@ -16,6 +16,16 @@ void AAshfallGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Ou
 	DOREPLIFETIME(AAshfallGameState, WeatherState);
 	DOREPLIFETIME(AAshfallGameState, SharedQuestStage);
 	DOREPLIFETIME(AAshfallGameState, SurvivalRateMultiplier);
+	DOREPLIFETIME(AAshfallGameState, bGameOver);
+}
+
+void AAshfallGameState::SetGameOver(bool bNewGameOver)
+{
+	if (HasAuthority() && bGameOver != bNewGameOver)
+	{
+		bGameOver = bNewGameOver;
+		ForceNetUpdate();
+	}
 }
 
 void AAshfallGameState::BeginPlay()

@@ -35,6 +35,13 @@ public:
 	UFUNCTION(Server, Reliable)
 	void Server_Interact(AActor* Target);
 
+	/** Server RPC: the player holds the interact key on a downed team mate. The server counts the time and checks everything. */
+	UFUNCTION(Server, Reliable)
+	void Server_BeginRevive(AAshfallCharacter* Target);
+	/** Server RPC: the player let go of the key (or looked away). */
+	UFUNCTION(Server, Reliable)
+	void Server_EndRevive(AAshfallCharacter* Target);
+
 	/** Tab. Opens the inventory screen (local player only) or closes it. */
 	void ToggleInventory();
 	/** Closes the screen; a container that was open is released on the server. */
@@ -132,6 +139,11 @@ private:
 	void OnSprintStarted();
 	void OnSprintCompleted();
 	void OnInteract();
+	void OnInteractReleased();
+	/** Enter on the game over screen: the host starts the run again. */
+	void OnRestartPressed();
+	/** The downed team mate a revive was started on (local); cleared when the key goes up. */
+	TWeakObjectPtr<AAshfallCharacter> ReviveTarget;
 	void OnFlashlight();
 	/** Drawn weapon of the local character, or null. */
 	UAshfallFirearmComponent* GetFirearm() const;

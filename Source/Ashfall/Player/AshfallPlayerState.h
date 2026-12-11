@@ -33,6 +33,11 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Ashfall|Life")
 	void SetLifeState(EAshfallLifeState NewState);
 
+	/** Server world time (GetServerWorldTimeSeconds) at which a dead player comes back; 0 = not waiting for a respawn. */
+	float GetRespawnEndTime() const { return RespawnEndTime; }
+	/** Server only. */
+	void SetRespawnEndTime(float ServerTime);
+
 	UPROPERTY(BlueprintAssignable, Category = "Ashfall|Life")
 	FAshfallOnLifeStateChanged OnLifeStateChanged;
 
@@ -42,6 +47,9 @@ protected:
 
 	UFUNCTION()
 	void OnRep_LifeState(EAshfallLifeState OldState);
+
+	UPROPERTY(Replicated)
+	float RespawnEndTime = 0.f;
 
 private:
 	/** Shared by the server setter and OnRep so the listen-server host sees its own changes too. */

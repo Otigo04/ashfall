@@ -15,6 +15,16 @@ void AAshfallPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& 
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(AAshfallPlayerState, LifeState);
+	DOREPLIFETIME(AAshfallPlayerState, RespawnEndTime);
+}
+
+void AAshfallPlayerState::SetRespawnEndTime(float ServerTime)
+{
+	if (HasAuthority())
+	{
+		RespawnEndTime = ServerTime;
+		ForceNetUpdate();
+	}
 }
 
 void AAshfallPlayerState::SetLifeState(EAshfallLifeState NewState)

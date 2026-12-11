@@ -11,6 +11,7 @@
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "Net/UnrealNetwork.h"
+#include "Combat/AshfallDownedComponent.h"
 #include "Combat/AshfallFirearmComponent.h"
 #include "Combat/AshfallHealthComponent.h"
 #include "Combat/AshfallMeleeComponent.h"
@@ -52,6 +53,7 @@ AAshfallCharacter::AAshfallCharacter(const FObjectInitializer& ObjectInitializer
 	Health->bUsesFriendlyFireRules = true;   // team mates hurt each other for a share of the damage
 	Firearm = CreateDefaultSubobject<UAshfallFirearmComponent>(TEXT("Firearm"));
 	Melee = CreateDefaultSubobject<UAshfallMeleeComponent>(TEXT("Melee"));
+	Downed = CreateDefaultSubobject<UAshfallDownedComponent>(TEXT("Downed"));
 	SurvivalStats = CreateDefaultSubobject<UAshfallSurvivalStatsComponent>(TEXT("SurvivalStats"));
 	Inventory = CreateDefaultSubobject<UAshfallInventoryComponent>(TEXT("Inventory"));
 
@@ -237,6 +239,16 @@ void AAshfallCharacter::RequestToggleFlashlight()
 		return;
 	}
 	Server_SetFlashlight(!bFlashlightOn);
+}
+
+bool AAshfallCharacter::IsDowned() const
+{
+	return Downed && Downed->IsDowned();
+}
+
+FText AAshfallCharacter::GetInteractionPrompt_Implementation() const
+{
+	return IsDowned() ? NSLOCTEXT("Ashfall", "HoldRevive", "Hold to revive") : FText::GetEmpty();
 }
 
 void AAshfallCharacter::HandleDeath(const FAshfallDamageInfo& /*Info*/)

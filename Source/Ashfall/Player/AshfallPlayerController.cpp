@@ -21,6 +21,9 @@
 #include "UI/AshfallInventoryScreen.h"
 #include "UI/AshfallAimPromptWidget.h"
 #include "UI/AshfallCombatHudWidget.h"
+#include "Combat/AshfallDownedComponent.h"
+#include "Core/AshfallGameMode.h"
+#include "Core/AshfallGameState.h"
 #include "Combat/AshfallFirearmComponent.h"
 #include "Combat/AshfallMeleeComponent.h"
 
@@ -206,7 +209,12 @@ void AAshfallPlayerController::SetupInputComponent()
 		Input->BindAction(SprintAction, ETriggerEvent::Completed, this, &AAshfallPlayerController::OnSprintCompleted);
 		Input->BindAction(SprintAction, ETriggerEvent::Canceled, this, &AAshfallPlayerController::OnSprintCompleted);
 	}
-	if (InteractAction) { Input->BindAction(InteractAction, ETriggerEvent::Started, this, &AAshfallPlayerController::OnInteract); }
+	if (InteractAction)
+	{
+		Input->BindAction(InteractAction, ETriggerEvent::Started, this, &AAshfallPlayerController::OnInteract);
+		Input->BindAction(InteractAction, ETriggerEvent::Completed, this, &AAshfallPlayerController::OnInteractReleased);
+		Input->BindAction(InteractAction, ETriggerEvent::Canceled, this, &AAshfallPlayerController::OnInteractReleased);
+	}
 	if (FlashlightAction) { Input->BindAction(FlashlightAction, ETriggerEvent::Started, this, &AAshfallPlayerController::OnFlashlight); }
 	// the enhanced input component blocks BindKey; a plain key binding does the same for this one key
 	FInputKeyBinding TabBinding(FInputChord(EKeys::Tab), IE_Pressed);
@@ -228,6 +236,7 @@ void AAshfallPlayerController::SetupInputComponent()
 	BindKeyTo(EKeys::One, IE_Pressed, &AAshfallPlayerController::OnWieldPistol);
 	BindKeyTo(EKeys::Two, IE_Pressed, &AAshfallPlayerController::OnWieldBack);
 	BindKeyTo(EKeys::H, IE_Pressed, &AAshfallPlayerController::OnHolster);
+	BindKeyTo(EKeys::Enter, IE_Pressed, &AAshfallPlayerController::OnRestartPressed);
 }
 
 UAshfallFirearmComponent* AAshfallPlayerController::GetFirearm() const
@@ -313,6 +322,10 @@ void AAshfallPlayerController::OnHolster()
 
 void AAshfallPlayerController::ToggleInventory()
 {
+	if (const AAshfallCharacter* Body = GetAshfallCharacter(); Body && Body->IsDowned())
+	{
+		return;   // no digging through the bag while bleeding out
+	}
 	if (InventoryScreen)
 	{
 		CloseInventory();
@@ -462,7 +475,7 @@ void AAshfallPlayerController::OnLook(const FInputActionValue& Value)
 void AAshfallPlayerController::OnJumpStarted()
 {
 	if (IsInventoryOpen()) { return; }
-	if (AAshfallCharacter* Body = GetAshfallCharacter()) { Body->Jump(); }
+	if (AAshfallCharacter* Body = GetAshfallCharacter(); Body && !Body->IsDowned()) { Body->Jump(); }
 }
 
 void AAshfallPlayerController::OnJumpCompleted()
@@ -491,9 +504,65 @@ void AAshfallPlayerController::OnInteract()
 	if (IsInventoryOpen()) { return; }
 	const AAshfallCharacter* Body = GetAshfallCharacter();
 	AActor* Focus = Body ? Body->GetFocusedInteractable() : nullptr;
-	if (IsValid(Focus))
+	if (!IsValid(Focus) || (Body && Body->IsDowned()))
 	{
-		Server_Interact(Focus);
+		return;
+	}
+	if (AAshfallCharacter* Mate = Cast<AAshfallCharacter>(Focus))
+	{
+		if (Mate->IsDowned())
+		{
+			ReviveTarget = Mate;   // revive is a hold, not a tap
+			Server_BeginRevive(Mate);
+		}
+		return;
+	}
+	Server_Interact(Focus);
+}
+
+void AAshfallPlayerController::OnRestartPressed()
+{
+	const AAshfallGameState* State = GetWorld() ? GetWorld()->GetGameState<AAshfallGameState>() : nullptr;
+	if (State && State->IsGameOver() && HasAuthority())   // only the host holds the game mode
+	{
+		if (AAshfallGameMode* Mode = GetWorld()->GetAuthGameMode<AAshfallGameMode>())
+		{
+			Mode->RestartRun();
+		}
+	}
+}
+
+void AAshfallPlayerController::OnInteractReleased()
+{
+	if (AAshfallCharacter* Mate = ReviveTarget.Get())
+	{
+		Server_EndRevive(Mate);
+	}
+	ReviveTarget.Reset();
+}
+
+void AAshfallPlayerController::Server_BeginRevive_Implementation(AAshfallCharacter* Target)
+{
+	AAshfallCharacter* Body = GetAshfallCharacter();
+	UAshfallDownedComponent* TargetDowned = IsValid(Target) ? Target->GetDowned() : nullptr;
+	if (!Body || !TargetDowned)
+	{
+		UE_LOG(LogAshfall, Warning, TEXT("Server_BeginRevive rejected: no pawn or no valid target."));
+		return;
+	}
+	if (FVector::Dist(Body->GetActorLocation(), Target->GetActorLocation()) > Body->GetInteractionMaxDistance() + InteractionLagToleranceCm)
+	{
+		UE_LOG(LogAshfall, Warning, TEXT("Server_BeginRevive rejected: '%s' is too far from its target."), *GetNameSafe(Body));
+		return;
+	}
+	TargetDowned->ServerBeginRevive(Body);
+}
+
+void AAshfallPlayerController::Server_EndRevive_Implementation(AAshfallCharacter* Target)
+{
+	if (const AAshfallCharacter* Body = GetAshfallCharacter(); IsValid(Target) && Target->GetDowned())
+	{
+		Target->GetDowned()->ServerEndRevive(Body);
 	}
 }
 
