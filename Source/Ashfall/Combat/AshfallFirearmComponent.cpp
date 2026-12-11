@@ -602,6 +602,7 @@ void UAshfallFirearmComponent::OnRep_Reloading()
 
 void UAshfallFirearmComponent::ApplyWieldVisuals()
 {
+	OnWieldChanged.Broadcast();   // the melee weapon hides while a gun is drawn
 	if (!WeaponMesh)
 	{
 		return;

@@ -79,7 +79,7 @@ for i, (dx, dy, yaw) in enumerate(offsets):
     box.set_editor_property("container_name", "Crate")
 
 # ---- weapon crate: always the same content, so tests never need console cheats. Weapons come loaded.
-WEAPON_CRATE = [("DA_Item_Pistol", 2, True), ("DA_Item_SMG", 2, True), ("DA_Item_Ammo9mm", 150, False)]
+WEAPON_CRATE = [("DA_Item_Pistol", 2, True), ("DA_Item_SMG", 2, True), ("DA_Item_Ammo9mm", 150, False), ("DA_Item_Crowbar", 1, False)]
 crate = sub.spawn_actor_from_class(unreal.AshfallLootContainer, unreal.Vector(base.x - 220, base.y, floor_z), unreal.Rotator(0, 0, 0))
 crate.set_actor_label(LABEL_PREFIX + "Weapons")
 crate.set_editor_property("container_name", "Weapon Crate")

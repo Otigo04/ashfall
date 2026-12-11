@@ -2,7 +2,7 @@
 
 Sources: one `.blend` per weapon in `ExternalAssets/Blender/Weapons/Melee/<Name>.blend` (static mesh, collision, skinned mesh, rig and both attack clips of that weapon). FBX files in `ExternalAssets/Export/Weapons/Melee/`.
 Rebuild (run in Blender, in this order): `Tools/Blender/build_melee.py`, `anim_melee.py`, `export_melee.py`.
-Status: **not yet imported or tested in UE**.
+Status: **Crowbar imported into UE and used in M4d (2026-12-11, `Tools/Scripts/Make-Crowbar.py`, FBX materials kept, no palette yet). The other weapons are not imported.**
 
 Existing melee weapons in the project (not rebuilt): Wooden Club, Smuggler's Cutlass, Stone Axe.
 

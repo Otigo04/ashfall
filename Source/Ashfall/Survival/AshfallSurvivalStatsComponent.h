@@ -60,6 +60,8 @@ public:
 	// ---- Server only ----
 	/** The owning player holds the sprint key. Stamina is only drained while the character really moves. */
 	void SetSprintWanted(bool bWanted);
+	/** Takes Amount of stamina for an action (a melee swing). False, and nothing taken, if the player is exhausted or has none left. */
+	bool TrySpendStamina(float Amount);
 	/** Applies Effects of one piece of the item to health, hunger, thirst and stamina. Does not remove the item. */
 	bool ApplyItemEffects(const UAshfallItemDefinition* Item);
 	void DebugSetVital(EAshfallItemStat Stat, float Value);

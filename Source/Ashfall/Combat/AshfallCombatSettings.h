@@ -40,6 +40,11 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Firearms", meta = (ClampMin = "1"))
 	float FullMoveSpreadSpeed = 300.f;
 
+	// ---- Melee
+	/** A swing that starts this early (seconds) before the previous one has finished is still accepted (network jitter). */
+	UPROPERTY(Config, EditAnywhere, Category = "Melee", meta = (ClampMin = "0"))
+	float MeleeSwingToleranceSeconds = 0.15f;
+
 	// ---- Noise (what AI can hear)
 	/** Table of noise kinds: range and loudness per Noise.* tag (DA_NoiseProfile). */
 	UPROPERTY(Config, EditAnywhere, Category = "Noise")

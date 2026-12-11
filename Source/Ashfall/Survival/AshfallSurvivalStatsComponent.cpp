@@ -171,6 +171,22 @@ float UAshfallSurvivalStatsComponent::GetRegenFactor() const
 	return NeedsFactor * LoadFactor;
 }
 
+bool UAshfallSurvivalStatsComponent::TrySpendStamina(float Amount)
+{
+	if (!GetOwner() || !GetOwner()->HasAuthority() || bExhausted || Stamina <= 0.f)
+	{
+		return false;
+	}
+	Stamina = FMath::Max(0.f, Stamina - FMath::Max(0.f, Amount));
+	SecondsSinceSprint = 0.f;   // the pause before it comes back starts now
+	if (Stamina <= 0.f)
+	{
+		SetExhausted(true);
+	}
+	OnVitalsChanged.Broadcast();
+	return true;
+}
+
 void UAshfallSurvivalStatsComponent::SetExhausted(bool bNew)
 {
 	if (bExhausted == bNew)

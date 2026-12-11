@@ -13,6 +13,7 @@
 #include "Net/UnrealNetwork.h"
 #include "Combat/AshfallFirearmComponent.h"
 #include "Combat/AshfallHealthComponent.h"
+#include "Combat/AshfallMeleeComponent.h"
 #include "Inventory/AshfallInventoryComponent.h"
 #include "Inventory/AshfallLootContainer.h"
 #include "Player/AshfallInteractable.h"
@@ -50,6 +51,7 @@ AAshfallCharacter::AAshfallCharacter(const FObjectInitializer& ObjectInitializer
 	Health = CreateDefaultSubobject<UAshfallHealthComponent>(TEXT("Health"));
 	Health->bUsesFriendlyFireRules = true;   // team mates hurt each other for a share of the damage
 	Firearm = CreateDefaultSubobject<UAshfallFirearmComponent>(TEXT("Firearm"));
+	Melee = CreateDefaultSubobject<UAshfallMeleeComponent>(TEXT("Melee"));
 	SurvivalStats = CreateDefaultSubobject<UAshfallSurvivalStatsComponent>(TEXT("SurvivalStats"));
 	Inventory = CreateDefaultSubobject<UAshfallInventoryComponent>(TEXT("Inventory"));
 
@@ -250,6 +252,10 @@ void AAshfallCharacter::HandleDeath(const FAshfallDamageInfo& /*Info*/)
 	if (Firearm)
 	{
 		Firearm->ForceHolster();
+	}
+	if (Melee)
+	{
+		Melee->CancelSwing();
 	}
 	if (Inventory)
 	{

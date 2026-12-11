@@ -828,10 +828,10 @@ int32 UAshfallInventoryComponent::TakeAmmo_Implementation(FName Caliber, int32 A
 // ---------------------------------------------------------------- debug commands (not in shipping)
 
 #if !UE_BUILD_SHIPPING
-// Ashfall.DebugGiveItem <PlayerName|Index> <ItemName, part of the asset name> [Count]   (server only)
+// Ashfall.DebugGiveItem <PlayerName|Index> <ItemName, part of the asset name> [Count] [equip]   (server only)
 static FAutoConsoleCommandWithWorldAndArgs GDebugGiveItem(
 	TEXT("Ashfall.DebugGiveItem"),
-	TEXT("Server only. Usage: Ashfall.DebugGiveItem <PlayerName|Index> <ItemName> [Count]"),
+	TEXT("Server only. Usage: Ashfall.DebugGiveItem <PlayerName|Index> <ItemName> [Count] [equip]"),
 	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
 	{
 		if (!World || World->GetNetMode() == NM_Client || Args.Num() < 2 || !World->GetGameState())
@@ -871,6 +871,17 @@ static FAutoConsoleCommandWithWorldAndArgs GDebugGiveItem(
 				Stack.Count = Args.Num() > 2 ? FMath::Max(1, FCString::Atoi(*Args[2])) : 1;
 				const int32 Left = Inventory->Add(Stack);
 				UE_LOG(LogAshfall, Log, TEXT("DebugGiveItem %s x%d: %d did not fit"), *Asset.AssetName.ToString(), Stack.Count, Left);
+				if (Args.Num() > 3 && Args[3].Equals(TEXT("equip"), ESearchCase::IgnoreCase) && Stack.Item && Stack.Item->AllowedSlots.Num() > 0)
+				{
+					for (const FAshfallItemStack& InBag : Inventory->GetItems())   // the piece just added: put it into its first slot
+					{
+						if (InBag.Item == Stack.Item)
+						{
+							Inventory->Equip(InBag.Id, Stack.Item->AllowedSlots[0]);
+							break;
+						}
+					}
+				}
 				return;
 			}
 		}

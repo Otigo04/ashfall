@@ -61,6 +61,33 @@ struct ASHFALL_API FAshfallItemPart
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Part") FVector PivotCm = FVector::ZeroVector;
 };
 
+/** What a melee weapon does. Set bEnabled on the item (Primary slot) and the player can swing it. */
+USTRUCT(BlueprintType)
+struct ASHFALL_API FAshfallMeleeStats
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Melee") bool bEnabled = false;
+	/** Health taken from what one swing hits. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Melee", meta = (ClampMin = "0")) float Damage = 40.f;
+	/** How far in front of the chest the swing reaches (cm). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Melee", meta = (ClampMin = "0")) float RangeCm = 150.f;
+	/** Thickness of the swing (radius of the swept sphere, cm). Bigger forgives aiming. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Melee", meta = (ClampMin = "1")) float RadiusCm = 40.f;
+	/** Seconds from the button press to the hit (the wind-up). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Melee", meta = (ClampMin = "0.05")) float WindupSeconds = 0.45f;
+	/** Seconds after the hit before the next swing may start. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Melee", meta = (ClampMin = "0")) float RecoverSeconds = 0.75f;
+	/** Stamina one swing costs. A swing needs stamina left and the player not exhausted. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Melee", meta = (ClampMin = "0")) float StaminaCost = 14.f;
+	/** How long a hit enemy is staggered (needs a target that implements the stagger interface, M5). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Melee", meta = (ClampMin = "0")) float StaggerSeconds = 1.f;
+	/** Speed a hit character is pushed away at (cm/s). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Melee", meta = (ClampMin = "0")) float KnockbackSpeed = 250.f;
+	/** Noise of the swing. Empty = Noise.Melee. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Melee", meta = (Categories = "Noise")) FGameplayTag NoiseTag;
+};
+
 /** Everything about one kind of item. A new item is a new data asset, no code. */
 UCLASS(BlueprintType)
 class ASHFALL_API UAshfallItemDefinition : public UPrimaryDataAsset
@@ -108,6 +135,8 @@ public:
 
 	/** Set for firearms: the item can go into a weapon slot. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Item|Use") TObjectPtr<UAshfallWeaponDefinition> Weapon;
+	/** Set bEnabled for melee weapons (crowbar, bat): the item can be swung from the Primary slot. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Item|Use") FAshfallMeleeStats Melee;
 	/** Ammunition: the calibre it is. Firearm: the calibre it takes. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Item|Use") FName Caliber;
 	/** Legacy alpha field. Converted into a Health effect on load, use Effects instead. */
@@ -120,5 +149,6 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Item") bool HasEffect(EAshfallItemStat Stat) const { return !FMath::IsNearlyZero(GetEffectAmount(Stat)); }
 	UFUNCTION(BlueprintPure, Category = "Item") bool CanEquipIn(EAshfallEquipSlot Slot) const { return AllowedSlots.Contains(Slot); }
 	UFUNCTION(BlueprintPure, Category = "Item") bool IsWeapon() const { return Weapon != nullptr; }
+	UFUNCTION(BlueprintPure, Category = "Item") bool IsMelee() const { return Melee.bEnabled; }
 	UFUNCTION(BlueprintPure, Category = "Item") bool IsAmmo() const { return !Weapon && !Caliber.IsNone(); }
 };

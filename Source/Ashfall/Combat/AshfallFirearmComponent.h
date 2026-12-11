@@ -65,6 +65,9 @@ public:
 	float GetHitMarkerAlpha() const;
 	bool WasLastHitAKill() const { return bLastHitKilled; }
 
+	/** Every machine: the drawn weapon changed (other systems that show something in the hand listen). */
+	FSimpleMulticastDelegate OnWieldChanged;
+
 	UFUNCTION(Server, Reliable) void Server_Wield(int32 Slot);
 	UFUNCTION(Server, Reliable) void Server_SetAiming(bool bAim);
 	UFUNCTION(Server, Reliable) void Server_Fire(FVector_NetQuantize Origin, FVector_NetQuantizeNormal Direction, int32 Seed);

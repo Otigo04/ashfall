@@ -22,6 +22,7 @@
 #include "UI/AshfallAimPromptWidget.h"
 #include "UI/AshfallCombatHudWidget.h"
 #include "Combat/AshfallFirearmComponent.h"
+#include "Combat/AshfallMeleeComponent.h"
 
 #if !UE_BUILD_SHIPPING
 #include "DrawDebugHelpers.h"
@@ -237,9 +238,20 @@ UAshfallFirearmComponent* AAshfallPlayerController::GetFirearm() const
 
 void AAshfallPlayerController::OnFirePressed()
 {
-	if (UAshfallFirearmComponent* Firearm = GetFirearm(); Firearm && !InventoryScreen)
+	if (InventoryScreen)
+	{
+		return;
+	}
+	if (UAshfallFirearmComponent* Firearm = GetFirearm(); Firearm && Firearm->IsWielding())
 	{
 		Firearm->PressFire();
+	}
+	else if (const AAshfallCharacter* Body = GetAshfallCharacter())
+	{
+		if (UAshfallMeleeComponent* MeleeWeapon = Body->FindComponentByClass<UAshfallMeleeComponent>())
+		{
+			MeleeWeapon->PressSwing();   // no gun drawn: the left button swings the melee weapon, if there is one
+		}
 	}
 }
 

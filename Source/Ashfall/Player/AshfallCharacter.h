@@ -8,6 +8,7 @@
 class AAshfallPlayerState;
 class UAshfallHealthComponent;
 class UAshfallFirearmComponent;
+class UAshfallMeleeComponent;
 class UAshfallInventoryComponent;
 class UAshfallSurvivalStatsComponent;
 class UAshfallShoulderViewComponent;
@@ -82,6 +83,10 @@ protected:
 	/** Drawn weapon, aiming, firing and reloading; server authoritative. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<UAshfallFirearmComponent> Firearm;
+
+	/** Swinging the melee weapon of the Primary slot; server authoritative. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
+	TObjectPtr<UAshfallMeleeComponent> Melee;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<UAshfallSurvivalStatsComponent> SurvivalStats;
