@@ -705,7 +705,7 @@ int32 UAshfallInventoryScreen::NativePaint(const FPaintArgs& Args, const FGeomet
 			const FVector2D At = Area.GetCenter() - Tile * 0.5;
 			DrawItem(Held, FBox2D(At, At + Tile), 1.f, L + 5);
 		}
-		if (Drag.bActive && !Drag.bFromSlot && !Drag.bFromLoot && Drag.Stack.Item)
+		if (Drag.bActive && !Drag.bFromSlot && Drag.Stack.Item)
 		{
 			if (Drag.Stack.Item->CanEquipIn(Which))
 			{

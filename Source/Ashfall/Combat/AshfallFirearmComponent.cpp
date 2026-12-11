@@ -7,6 +7,7 @@
 #include "Combat/AshfallWeaponDefinition.h"
 #include "Combat/AshfallWeaponFX.h"
 #include "Core/AshfallLog.h"
+#include "Core/AshfallNoise.h"
 #include "Inventory/AshfallInventoryComponent.h"
 #include "Player/AshfallPlayerState.h"
 
@@ -382,6 +383,7 @@ void UAshfallFirearmComponent::Server_Reload_Implementation()
 		return;
 	}
 	bReloading = true;
+	AshfallNoise::Report(this, Character->GetActorLocation(), AshfallNoise::Reload(), Character);
 	ApplyReloadVisuals();
 	GetWorld()->GetTimerManager().SetTimer(ReloadTimer, this, &UAshfallFirearmComponent::ServerFinishReload,
 		FMath::Max(0.1f, Wielded->ReloadDuration), false);
@@ -454,6 +456,8 @@ void UAshfallFirearmComponent::ServerFireShot(const FVector& Origin, const FVect
 	}
 	LastShotTime = Now;
 	Inventory->SetEquippedLoaded(GetWieldedSlot(), Held.Loaded - 1);
+	AshfallNoise::Report(this, Character->GetActorLocation(),
+		Wielded->NoiseTag.IsValid() ? Wielded->NoiseTag : AshfallNoise::Gunshot(), Character);
 
 	// ---- the bullet goes to a random point inside the cone the crosshair shows
 	FRandomStream Stream(Seed);

@@ -4,7 +4,6 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
-#include "Perception/AISense_Hearing.h"
 #include "Sound/SoundBase.h"
 
 UAshfallFootstepComponent::UAshfallFootstepComponent()
@@ -72,9 +71,5 @@ void UAshfallFootstepComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 		const float Volume = Character->bIsCrouched ? CrouchVolume : bRunning ? RunVolume : WalkVolume;
 		UAshfallAudioSubsystem::Play(this, Sounds[FMath::RandHelper(Sounds.Num())], bLeftLeads ? Left : Right,
 			EAshfallSoundCategory::Footstep, Volume, FMath::FRandRange(0.92f, 1.08f));
-	}
-	if (bRunning && RunNoiseRange > 0.f && Character->IsPlayerControlled())
-	{
-		UAISense_Hearing::ReportNoiseEvent(this, Character->GetActorLocation(), 1.f, Character, RunNoiseRange);
 	}
 }

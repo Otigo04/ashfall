@@ -27,8 +27,6 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Footsteps") float CrouchVolume = 0.3f;
 	/** Faster than this counts as running (cm/s). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Footsteps") float RunSpeed = 350.f;
-	/** How far AI can hear the player's running steps (cm). 0 = silent for the AI. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Footsteps|AI") float RunNoiseRange = 900.f;
 
 protected:
 	virtual void BeginPlay() override;

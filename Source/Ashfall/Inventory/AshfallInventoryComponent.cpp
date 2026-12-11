@@ -6,6 +6,7 @@
 
 #include "Combat/AshfallHealthComponent.h"
 #include "Core/AshfallLog.h"
+#include "Core/AshfallNoise.h"
 #include "Player/AshfallPlayerController.h"
 #include "Survival/AshfallSurvivalStatsComponent.h"
 
@@ -637,6 +638,7 @@ bool UAshfallInventoryComponent::DropItem(int32 Id, int32 Count)
 	{
 		return false;
 	}
+	AshfallNoise::Report(this, Target, AshfallNoise::ItemDrop(), Owner);
 	return Consume(Id, Dropped.Count);
 }
 

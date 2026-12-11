@@ -6,6 +6,7 @@
 #include "Components/SpotLightComponent.h"
 #include "Core/AshfallCollision.h"
 #include "Core/AshfallLog.h"
+#include "Core/AshfallNoise.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
@@ -192,6 +193,29 @@ void AAshfallCharacter::ApplySpeed(bool bSprint)
 		const float Burden = SurvivalStats ? SurvivalStats->GetBurdenSpeedFactor() : 1.f;
 		Movement->MaxWalkSpeed = (bAllowed ? SprintSpeed : WalkSpeed) * Burden;
 		Movement->JumpZVelocity = JumpVelocity;
+		if (HasAuthority())
+		{
+			// sprinting is loud: a timer (not the tick) reports it while it lasts
+			FTimerManager& Timers = GetWorldTimerManager();
+			if (bAllowed && !Timers.IsTimerActive(SprintNoiseTimer))
+			{
+				Timers.SetTimer(SprintNoiseTimer, this, &AAshfallCharacter::EmitSprintNoise, FMath::Max(SprintNoiseIntervalSeconds, 0.1f), true);
+			}
+			else if (!bAllowed)
+			{
+				Timers.ClearTimer(SprintNoiseTimer);
+			}
+		}
+	}
+}
+
+void AAshfallCharacter::EmitSprintNoise()
+{
+	const UCharacterMovementComponent* Movement = GetCharacterMovement();
+	const FVector Flat = GetVelocity() * FVector(1.f, 1.f, 0.f);
+	if (Movement && Movement->IsMovingOnGround() && Flat.Size() > WalkSpeed * 1.1f && !bIsCrouched)
+	{
+		AshfallNoise::Report(this, GetActorLocation(), AshfallNoise::FootstepSprint(), this);
 	}
 }
 

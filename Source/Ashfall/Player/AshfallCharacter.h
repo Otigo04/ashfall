@@ -138,6 +138,10 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ashfall|Interaction", meta = (ClampMin = "0"))
 	float InteractionAimRadius = 35.f;
 
+	/** While sprinting, the AI hears a step this often (seconds). Range and loudness: Noise.Footstep.Sprint in the noise profile. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ashfall|Noise", meta = (ClampMin = "0.1"))
+	float SprintNoiseIntervalSeconds = 0.4f;
+
 	/** The server rejects interactions beyond this distance (cm): range plus a tolerance for lag. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ashfall|Interaction", meta = (ClampMin = "0"))
 	float InteractionMaxDistance = 350.f;
@@ -196,6 +200,8 @@ private:
 	void ApplyFlashlightState();
 	void ApplyFlashlightTuning();
 	void ApplySpeed(bool bSprint);
+	/** Server timer: tells the AI about the steps of a sprinting player. */
+	void EmitSprintNoise();
 	/** The light only works with a flashlight item in a hand slot. */
 	bool HasFlashlightEquipped() const;
 	UFUNCTION() void HandleInventoryChanged();
@@ -216,6 +222,7 @@ private:
 
 	TWeakObjectPtr<AActor> FocusedInteractable;
 	FTimerHandle InteractionTimer;
+	FTimerHandle SprintNoiseTimer;
 	FTimerHandle AimReplicationTimer;
 	FDelegateHandle BoneFinalizedHandle;
 

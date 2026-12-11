@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Engine/DataAsset.h"
+#include "GameplayTagContainer.h"
 #include "AshfallWeaponDefinition.generated.h"
 
 class UAnimSequence;
@@ -115,6 +116,8 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fire") bool bAutomatic = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fire") float FireInterval = 0.14f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fire") float Damage = 34.f;
+	/** Noise a shot makes (Noise.Gunshot.*); range and loudness come from the noise profile. Empty = Noise.Gunshot. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fire", meta = (Categories = "Noise.Gunshot")) FGameplayTag NoiseTag;
 
 	// Spread: half angle of the shot cone in degrees. The crosshair is drawn from exactly this value.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Spread") float HipSpread = 3.0f;
