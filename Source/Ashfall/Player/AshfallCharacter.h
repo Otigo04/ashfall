@@ -134,6 +134,10 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ashfall|Interaction", meta = (ClampMin = "0"))
 	float InteractionRange = 250.f;
 
+	/** When the thin view ray hits nothing, a sphere of this radius (cm) is swept along it, so a crate can be targeted as a whole. 0 = ray only. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ashfall|Interaction", meta = (ClampMin = "0"))
+	float InteractionAimRadius = 35.f;
+
 	/** The server rejects interactions beyond this distance (cm): range plus a tolerance for lag. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ashfall|Interaction", meta = (ClampMin = "0"))
 	float InteractionMaxDistance = 350.f;

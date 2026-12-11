@@ -151,6 +151,8 @@ public:
 	UFUNCTION(Server, Reliable) void Server_PutIntoContainer(AActor* Container, int32 Id, FIntPoint Cell, bool bRotated, bool bAutoPlace);
 	/** Takes everything that fits. */
 	UFUNCTION(Server, Reliable) void Server_TakeAllFromContainer(AActor* Container);
+	/** Container the owner has open: one piece straight into an equipment slot. A piece already there goes to the bag, else the container. */
+	UFUNCTION(Server, Reliable) void Server_EquipFromContainer(AActor* Container, int32 Id, EAshfallEquipSlot Slot);
 	UFUNCTION(Server, Reliable) void Server_EquipItem(int32 Id, EAshfallEquipSlot Slot);
 	UFUNCTION(Server, Reliable) void Server_UnequipItem(EAshfallEquipSlot Slot);
 	UFUNCTION(Server, Reliable) void Server_UnequipItemTo(EAshfallEquipSlot Slot, FIntPoint Cell, bool bRotated);

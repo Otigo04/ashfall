@@ -562,6 +562,46 @@ void UAshfallInventoryComponent::Server_TakeAllFromContainer_Implementation(AAct
 	}
 }
 
+void UAshfallInventoryComponent::Server_EquipFromContainer_Implementation(AActor* Container, int32 Id, EAshfallEquipSlot Slot)
+{
+	AAshfallLootContainer* Box = ResolveOpenContainer(Container);
+	UAshfallInventoryComponent* Content = Box ? Box->GetContents() : nullptr;
+	const int32 SlotIndex = static_cast<int32>(Slot);
+	if (!Content || !Equipment.IsValidIndex(SlotIndex))
+	{
+		return;
+	}
+	const FAshfallItemStack* Source = Content->Find(Id);
+	if (!Source || !IsValid(Source->Item) || !Source->Item->CanEquipIn(Slot))
+	{
+		return;
+	}
+	FAshfallItemStack Piece = *Source;   // keeps the rounds of a gun
+	Piece.Count = 1;
+	Piece.Id = 0;
+	Piece.World = nullptr;
+	Piece.bRotated = false;
+	const FAshfallItemStack Old = Equipment[SlotIndex];
+
+	if (!Content->Consume(Id, 1))
+	{
+		return;
+	}
+	if (Old.IsValid())
+	{
+		FAshfallItemStack Back = Old;
+		Back.Id = 0;
+		if (Add(Back) > 0 && Content->Add(Back) > 0)
+		{
+			Content->Add(Piece);   // nowhere to put the old piece: the new one goes back into the container
+			AAshfallPlayerController::SendNotice(GetOwner(), NSLOCTEXT("Ashfall", "BagFull", "Bag full"));
+			return;
+		}
+	}
+	Equipment[SlotIndex] = Piece;
+	Changed();
+}
+
 bool UAshfallInventoryComponent::DropItem(int32 Id, int32 Count)
 {
 	AActor* Owner = GetOwner();

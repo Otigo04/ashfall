@@ -349,14 +349,22 @@ void AAshfallCharacter::UpdateInteractionFocus()
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(AshfallInteractTrace), false, this);
 	FHitResult Hit;
 	AActor* NewFocus = nullptr;
+	auto Accept = [this](const FHitResult& Result) -> AActor*
+	{
+		AActor* HitActor = Result.GetActor();
+		const FVector Point = Result.bStartPenetrating ? HitActor->GetActorLocation() : FVector(Result.ImpactPoint);
+		return IsValid(HitActor) && HitActor->Implements<UAshfallInteractable>()
+			&& FVector::Dist(GetActorLocation(), Point) <= InteractionRange ? HitActor : nullptr;
+	};
 	if (GetWorld()->LineTraceSingleByChannel(Hit, Start, End, ASHFALL_TRACE_INTERACT, Params))
 	{
-		AActor* HitActor = Hit.GetActor();
-		if (IsValid(HitActor) && HitActor->Implements<UAshfallInteractable>()
-			&& FVector::Dist(GetActorLocation(), Hit.ImpactPoint) <= InteractionRange)
-		{
-			NewFocus = HitActor;
-		}
+		NewFocus = Accept(Hit);
+	}
+	if (!NewFocus && InteractionAimRadius > 0.f
+		&& GetWorld()->SweepSingleByChannel(Hit, Start, End, FQuat::Identity, ASHFALL_TRACE_INTERACT,
+			FCollisionShape::MakeSphere(InteractionAimRadius), Params))
+	{
+		NewFocus = Accept(Hit);
 	}
 	SetFocusedInteractable(NewFocus);
 }

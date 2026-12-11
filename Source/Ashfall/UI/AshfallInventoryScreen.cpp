@@ -393,7 +393,11 @@ void UAshfallInventoryScreen::EndDrag(const FVector2D& At)
 	if (SlotIndex != INDEX_NONE)
 	{
 		const EAshfallEquipSlot Target = static_cast<EAshfallEquipSlot>(SlotIndex);
-		if (!Held.bFromSlot && !Held.bFromLoot && Held.Stack.Item->CanEquipIn(Target))
+		if (!Held.bFromSlot && Held.bFromLoot && Box && Held.Stack.Item->CanEquipIn(Target))
+			{
+				Bag->Server_EquipFromContainer(Box, Held.Stack.Id, Target);
+			}
+			else if (!Held.bFromSlot && !Held.bFromLoot && Held.Stack.Item->CanEquipIn(Target))
 		{
 			Bag->Server_EquipItem(Held.Stack.Id, Target);
 		}

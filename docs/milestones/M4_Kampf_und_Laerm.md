@@ -108,11 +108,13 @@ M4f Test-Gegner (parallel ab M4b)   M4g Aufräumen/Doku am Schluss
   **M4b-2 (Stand 2026-12-11 nachts, lokal committed, NICHT gebaut, NICHT getestet):** Die Haltepose aus dem Alpha-Code (`UAshfallWeaponAnimInstance`: Haltepose, Zielpose, Nachlade-Handbewegung, Rückstoß-Feder) ist in `UAshfallFirearmComponent` eingebaut: beim Ziehen wechselt der Character auf diese Anim-Klasse, beim Wegstecken zurück zu `ABP_Unarmed`; die Komponente tickt nur, solange eine Waffe gezogen ist, und füllt den Pose-Zustand (Aimed/Raised, Nachladezeit, Zieh-Zeit, Kick, Tempo, Richtung, Zielwinkel aus `GetBaseAimRotation`). Offen/unsicher: Die neue Spielfigur (`BP_AshfallCharacter`) hat keine Hand-Meshes (`SM_PC_Hands_*`, die gibt es nur am alten modularen `BP_PlayerCharacter_Test`); die Hand-Knochen werden per IK trotzdem auf die Waffe gesetzt, ob das gut aussieht und ob dasselbe Skelett vorliegt, ist ungeprüft. Nicht portiert: sichtbares Magazin und Hand-Meshes, Kamera-Rückstoß, Einschuss-Decals, Tempo-Begrenzung beim Zielen. Lärm (`AshfallNoise`) kommt in M4c.
   **Waffenkiste (Orhans Wunsch):** `Tools/Scripts/Make-LootContainers.py` stellt zusätzlich "LootBox_Weapons" ("Weapon Crate", Raster 10x6) 220 cm vor den Spawn: 2 Pistolen und 2 MPs, voll geladen, plus 150 Schuss 9mm (über `Contents.StartItems`). **Das Skript wurde noch nicht ausgeführt**, die Kiste steht also noch nicht im Level.
 
+  **Stand 2026-12-11 (Vormittag):** M4b-2 gebaut, Waffenkiste per Skript im Level. Orhan hat die Kiste getestet: Waffen nehmen klappt. Zwei Wuensche von ihm umgesetzt (gebaut, noch nicht getestet): (1) Waffe direkt von der Kiste in einen Ausruestungsslot ziehen (`Server_EquipFromContainer`), (2) Kiste als Ganzes anvisieren (Kugel-Sweep `InteractionAimRadius` als Rueckfall zum Strahl).
+
 ### Nächste Schritte (Übergabe für die nächste Sitzung)
 
 1. Orhans Unreal Editor muss zu sein (er lief 00:02, Builds und Level-Skript scheitern sonst). Nie killen, Orhan bitten.
 2. `Tools\Scripts\Build-Editor.ps1` laufen lassen, Fehler in `AshfallFirearmComponent.cpp` beheben (neu, ungebaut).
-3. `Make-LootContainers.py` per Commandlet laufen lassen (Befehl im Skript-Kopf), prüfen "weapon crate with 6 stacks" (2 Pistolen + 2 MPs + Munition in Stacks).
+3. `Make-LootContainers.py` per Commandlet laufen lassen (Befehl im Skript-Kopf), prüfen "weapon crate with 5 stacks" (2 Pistolen + 2 MPs + 1 Munitions-Stack).
 4. PIE Host + Client: Waffenkiste öffnen, Take all, Pistole ausrüsten (`1`), SMG (`2`), Haltepose/Zielen/Nachladen auf beiden Fenstern ansehen. Gefundenes Aussehen beheben oder Hand-IK anpassen.
 5. Ergebnis in Test-Protokoll (M4b-1-Tabelle) und diese Datei eintragen, dann M4c (Lärm), M4d (Nahkampf), M4e (Downed/Revive), M4f (Test-Gegner), M4g (Aufräumen).
 - [ ] **M4c – Lärm.** `AshfallNoise::Report`, `DA_NoiseProfile`, Quellen aus Abschnitt 3.3, Debug-Kreise (`Ashfall.DebugNoise 1`), Lärm-Tags in `DefaultGameplayTags.ini`.
