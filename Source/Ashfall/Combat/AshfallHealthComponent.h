@@ -76,6 +76,8 @@ public:
 	void Kill();
 	/** Server only: a downed player gets up with this share of the maximum health. */
 	void Revive(float HealthShare);
+	/** Server only: back to full health, also from dead. For non-player actors that stand up again (the training dummy); players respawn as new bodies. */
+	void ResetToFull();
 	/** Server only. */
 	UFUNCTION(BlueprintCallable, Category = "Health") void Heal(float Amount);
 	/** Server only. Changes the regeneration at run time and wakes the (otherwise sleeping) regeneration tick. */

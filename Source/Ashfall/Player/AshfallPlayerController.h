@@ -170,6 +170,8 @@ private:
 
 #if !UE_BUILD_SHIPPING
 	void DrawDebugOverlay();
+	/** F3: flips Ashfall.DebugOverlay (the green/white text over the pawns and the status line). */
+	void ToggleDebugOverlay();
 	FTimerHandle DebugOverlayTimer;
 #endif
 };

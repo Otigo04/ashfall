@@ -36,8 +36,8 @@
 #include "TimerManager.h"
 
 static TAutoConsoleVariable<int32> CVarAshfallDebugOverlay(
-	TEXT("Ashfall.DebugOverlay"), 1,
-	TEXT("1 shows role, net mode, name, life state and flashlight over every pawn plus a status line, 0 hides it."),
+	TEXT("Ashfall.DebugOverlay"), 0,
+	TEXT("1 shows role, net mode, name, life state and flashlight over every pawn plus a status line, 0 hides it. F3 toggles."),
 	ECVF_Default);
 
 static const TCHAR* NetModeText(ENetMode Mode)
@@ -237,6 +237,9 @@ void AAshfallPlayerController::SetupInputComponent()
 	BindKeyTo(EKeys::Two, IE_Pressed, &AAshfallPlayerController::OnWieldBack);
 	BindKeyTo(EKeys::H, IE_Pressed, &AAshfallPlayerController::OnHolster);
 	BindKeyTo(EKeys::Enter, IE_Pressed, &AAshfallPlayerController::OnRestartPressed);
+#if !UE_BUILD_SHIPPING
+	BindKeyTo(EKeys::F3, IE_Pressed, &AAshfallPlayerController::ToggleDebugOverlay);
+#endif
 }
 
 UAshfallFirearmComponent* AAshfallPlayerController::GetFirearm() const
@@ -656,6 +659,16 @@ void AAshfallPlayerController::AshfallInvUnequip(int32 Slot)
 		{
 			Inventory->Server_UnequipItem(static_cast<EAshfallEquipSlot>(FMath::Clamp(Slot, 0, static_cast<int32>(EAshfallEquipSlot::Count) - 1)));
 		}
+	}
+}
+
+void AAshfallPlayerController::ToggleDebugOverlay()
+{
+	const bool bNowOn = CVarAshfallDebugOverlay.GetValueOnGameThread() == 0;
+	CVarAshfallDebugOverlay->Set(bNowOn ? 1 : 0, ECVF_SetByConsole);
+	if (!bNowOn && GEngine)
+	{
+		GEngine->RemoveOnScreenDebugMessage(7100);   // status line would linger for its 0.35 s lifetime
 	}
 }
 

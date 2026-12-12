@@ -117,6 +117,17 @@ void UAshfallHealthComponent::SetRegen(float PerSecond, float Delay)
 	}
 }
 
+void UAshfallHealthComponent::ResetToFull()
+{
+	if (!GetOwner()->HasAuthority())
+	{
+		return;
+	}
+	bDowned = false;
+	LastDamageTime = NeverHit;
+	ApplyHealth(MaxHealth);
+}
+
 void UAshfallHealthComponent::Heal(float Amount)
 {
 	if (GetOwner()->HasAuthority() && !IsDead() && !bDowned && Amount > 0.f)
