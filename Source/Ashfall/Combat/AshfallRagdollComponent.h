@@ -24,6 +24,12 @@ public:
 	/** 0 = the body stays. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ragdoll") float CorpseLifeSpan = 0.f;
 
+	/**
+	 * Turns the owner into a ragdoll now. Called on the server by the death event; things that replicate their own
+	 * death state (zombies) call it on every machine, because the death event only exists on the server.
+	 */
+	void StartRagdoll(const FAshfallDamageInfo& Info);
+
 protected:
 	virtual void BeginPlay() override;
 

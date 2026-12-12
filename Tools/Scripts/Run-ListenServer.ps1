@@ -10,7 +10,8 @@ param(
   [string]$Map = '/Game/Ashfall/Maps/L_Test_Framework',
   [Nullable[int]]$HostX = $null,
   [Nullable[int]]$ClientX = $null,
-  [int]$WinY = 50
+  [int]$WinY = 50,
+  [string]$HostExecCmds = ''   # console commands the host runs at start, comma separated (e.g. 'Ashfall.DebugOverlay 1')
 )
 $Project = Resolve-Path (Join-Path $PSScriptRoot '..\..\Ashfall.uproject')
 $Editor = Join-Path $EnginePath 'Engine\Binaries\Win64\UnrealEditor.exe'
@@ -52,7 +53,17 @@ function Start-Instance($Arguments, $X) {
 
 $hostX = if ($null -ne $HostX) { $HostX } else { 0 }
 $clientX = if ($null -ne $ClientX) { $ClientX } else { 970 }
-$h = Start-Instance @("`"$Project`"", "$Map`?listen", '-game', '-log', '-windowed', '-ResX=960', '-ResY=540', "-WinX=$hostX", "-WinY=$WinY") $HostX
+$hostArgs = @("`"$Project`"", "$Map`?listen", '-game', '-log', '-windowed', '-ResX=960', '-ResY=540', "-WinX=$hostX", "-WinY=$WinY")
+if ($HostExecCmds) { $hostArgs += "-ExecCmds=`"$HostExecCmds`"" }
+$h = Start-Instance $hostArgs $HostX
 Start-Sleep -Seconds 20
 $c = Start-Instance @("`"$Project`"", '127.0.0.1', '-game', '-log', '-windowed', '-ResX=960', '-ResY=540', "-WinX=$clientX", "-WinY=$WinY") $ClientX
+# UE centres its window again once the map has loaded, so place both a second time after the loading
+if ($null -ne $HostX -or $null -ne $ClientX) {
+  foreach ($i in 1..3) {
+    Start-Sleep -Seconds 10
+    if ($null -ne $HostX) { [AshfallWin]::Place($h.Id, $HostX, $WinY) }
+    if ($null -ne $ClientX) { [AshfallWin]::Place($c.Id, $ClientX, $WinY) }
+  }
+}
 "host PID $($h.Id), client PID $($c.Id)"

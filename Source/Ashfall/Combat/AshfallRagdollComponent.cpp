@@ -22,6 +22,11 @@ void UAshfallRagdollComponent::BeginPlay()
 
 void UAshfallRagdollComponent::HandleDeath(const FAshfallDamageInfo& Info)
 {
+	StartRagdoll(Info);
+}
+
+void UAshfallRagdollComponent::StartRagdoll(const FAshfallDamageInfo& Info)
+{
 	ACharacter* Character = Cast<ACharacter>(GetOwner());
 	if (!Character || !Character->GetMesh())
 	{
@@ -69,7 +74,7 @@ void UAshfallRagdollComponent::HandleDeath(const FAshfallDamageInfo& Info)
 	const FVector Push = (Info.Direction + FVector(0.f, 0.f, 0.15f)).GetSafeNormal() * HitImpulse;
 	Mesh->AddImpulse(Push, Bone, false);
 
-	if (CorpseLifeSpan > 0.f)
+	if (CorpseLifeSpan > 0.f && Character->HasAuthority())   // the server removes the corpse, clients follow
 	{
 		Character->SetLifeSpan(CorpseLifeSpan);
 	}
