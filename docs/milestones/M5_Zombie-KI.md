@@ -1,0 +1,102 @@
+# M5 – Zombie-KI
+
+> **Status:** Plan bestätigt (Orhan 2026-12-12, alle Abschnitt-8-Vorschläge), M5a in Arbeit · **Größe:** L · **Hängt ab von:** M4 (Lärm-API, Gesundheit, Nahkampf, Stagger-Interface, Test-Gegner; M4f-Abnahme und 3–4-Spieler-Test stehen noch aus)
+> **Quelle:** `docs/ROADMAP.md` (M5), `CLAUDE.md` Abschnitt 4 und 5.4, `docs/LORE_AND_GDD.md` Abschnitt 5 (Infizierte).
+> Mit Orhan wird Deutsch gesprochen; Code, Bezeichner, Kommentare und Commit-Messages sind Englisch.
+
+## 1. Ziel
+
+Zombies, die **hören, sehen und jagen**, komplett auf dem Server: Lärm lockt sie an (Schüsse, Sprint, Nachladen, Nahkampf aus M4c), Sichtkontakt löst die Jagd aus, sie greifen im Nahkampf an, können betäubt und getötet werden und lassen Spieler Downed gehen (M4e). Der Test-Gegner `AAshfallTrainingDummy` aus M4f wird dadurch ersetzt (bleibt als Testwerkzeug im Dev-Level).
+
+Passt zu den Säulen: *Sensory Tension* (Lärm ist Spielmechanik), *Risk-Reward*, langsames, gefährliches Tempo.
+
+## 2. Ausgangslage (aus dem Code, Stand `4e0ec09`)
+
+- **Lärm:** `AshfallNoise::Report(Welt, Ort, Tag, Quelle, Faktor)` ruft `UAISense_Hearing::ReportNoiseEvent`. Zombies brauchen nur eine Hearing-Sense am Controller, keine neue Lärm-Quelle.
+- **Gesundheit/Schaden:** `UAshfallHealthComponent` (Team, Kopfschuss x2,5, `OnDeath`, `ResetToFull`). Kugeln und Nahkampf treffen jeden Actor mit dieser Komponente und einem Sichtbarkeits-Trace-Körper.
+- **Stagger:** `IAshfallStaggerInterface::ApplyStagger` wird vom Nahkampf bereits gerufen.
+- **Alpha-KI (`Source/Ashfall/AI`, ca. 3300 Zeilen):** bewaffnete Menschen (Raider, Marksman) mit Deckung, Flankieren, Squad-Subsystem, Barks. Nicht für Zombies geeignet (Schusswaffen-Taktik), bleibt bis M8 (Menschen-NPCs) als Steinbruch. Wiederverwendbar: Wahrnehmungs-Aufbau (`AshfallEnemyController.cpp`), Debug-Interface/-Widget, Ragdoll-, Blut-Komponente.
+- **Offen im GDD** (`LORE_AND_GDD.md` Abschnitt 5): Zahl der Typen, Entwicklungsstufen, Reaktion auf Wärme (Köder: Wärme und Lärm). Darum startet M5 mit **einem** Grundtyp und datengetriebenen Werten.
+
+## 3. Architektur und Replikation (Plan vor Code, CLAUDE.md 8.1)
+
+### 3.1 Klassen
+
+| Klasse | Aufgabe |
+|---|---|
+| `UAshfallZombieDefinition` (DataAsset `DA_Zombie_*`) | alle Werte: Gesundheit, Geh-/Jagd-/Sprint-Tempo, Sichtweite und -winkel, Hörempfindlichkeit, Angriffsreichweite, Schaden, Angriffspause, Wind-up, Stagger-Widerstand, Aufgabe-Zeit (Verlust der Spur) |
+| `AAshfallZombieCharacter` (`ACharacter`) | Körper: Health (Team 1), Ragdoll, Blut, repliziert Bewegung und `EAshfallZombieState`; implementiert `IAshfallStaggerInterface`; Treffer-Kapsel wie beim Dummy |
+| `AAshfallZombieController` (`AAIController`) | nur Server: `UAIPerceptionComponent` (Sicht + Gehör), Zustandsmaschine, Navigation |
+| `AAshfallZombieSpawner` (später M5d) | Platzierte Spawn-Punkte mit Sleep/Wake nach Spielerabstand; kein globaler Director in M5 |
+
+Alle Zahlen kommen aus dem Data Asset (CLAUDE.md 8.4), keine Magic Numbers im Code.
+
+### 3.2 Zustände (Server, `EAshfallZombieState`, repliziert für Optik/Sound)
+
+`Idle` (steht/wankt) -> `Wander` (kurze Wege um den Spawn) -> **`Investigate`** (Lärm gehört: geht zum Ort, bleibt dort kurz stehen) -> **`Chase`** (Spieler gesehen oder laut genug gehört) -> **`Attack`** (Wind-up, Schlag, Pause) -> `Stagger` -> `Search` (Spur verloren: läuft zur letzten bekannten Position, sucht, gibt nach `GiveUpSeconds` auf) -> zurück zu `Wander`. `Dead` ist ein Endzustand.
+
+Regeln:
+- **Ziel** = der Spieler mit der höchsten Wahrnehmungs-Priorität (nah und sichtbar vor laut und fern); nie Downed/Dead (außer Zustand `Feeding`, siehe Offene Punkte).
+- **Lärm:** `Loudness` der Hearing-Stimuli wird mit `HearingSensitivity` des Zombies verglichen; zu leise Geräusche werden ignoriert. Ein lauter Schuss weckt auch Zombies im Zustand `Wander`, Sprint nur nahe Zombies.
+- **Anruf-Kette:** Ein Zombie, der jagt, weckt Nachbarn im `AlertRadius` mit `Investigate` am Ort des Ziels (einfache Horde, kein Squad-System).
+- Kein Tick-Schwerlast: Wahrnehmung läuft über AIPerception-Events, Zustandsprüfung per Timer (0,2–0,5 s) statt Tick; Bewegung über `MoveTo`.
+
+### 3.3 Wer entscheidet was (Server-Autorität)
+
+- KI, Schaden, Zustandswechsel, Spawn: **Server**. Clients bekommen Bewegung (CMC), `ZombieState` (`ReplicatedUsing`) und `SwingSerial` (Optik wie beim Dummy), Tod als repliziertes Flag/Ragdoll.
+- Der Nahkampf-Schaden an Spielern geht über `ApplyPointDamage` (Downed/Friendly-Fire-Regeln bleiben wie in M4).
+- **Relevanz/Performance:** Zombies außerhalb von `SleepDistance` zu jedem Spieler schlafen (kein Controller-Tick, Wahrnehmung aus, Bewegung eingefroren); nur in geladenen World-Partition-Zellen aktiv. Ziel: 30 aktive Zombies bei 4 Spielern ohne Frame-Einbruch (`stat unit`, `stat ai`).
+
+### 3.4 Navigation
+
+`RecastNavMesh` ist im Dev-Level vorhanden (Alpha: `RuntimeGeneration=Dynamic`). Für die offene Welt (World Partition) braucht es später navmesh-streaming; M5 testet im Warehouse-Level. Notiz für M6: Basisbau verändert das Navmesh zur Laufzeit.
+
+## 4. Arbeitspakete (jedes baubar und im 2-Spieler-PIE testbar)
+
+- [ ] **M5a – Körper.** `UAshfallZombieDefinition`, `AAshfallZombieCharacter` (Health, Ragdoll, Blut, Treffer-Kapsel, Tod, Stagger, Platzhalter-Optik aus dem modularen Mannequin mit entsättigtem Material), Test-Platzierung im Dev-Level (`Make-Zombies.py`), `Ashfall.DebugZombieDamage`. Test: Schuss/Schlag auf stehenden Zombie, Tod auf Host und Client gleich.
+- [ ] **M5b – Hören, Sehen, Jagen.** `AAshfallZombieController` mit Wahrnehmung und Zuständen Idle/Wander/Investigate/Chase/Search. Test: Schuss -> Zombies im Radius gehen zum Ort; Sichtkontakt -> Jagd; hinter Wand verstecken -> Search -> Aufgeben. Debug: `Ashfall.DebugZombieAI` (Zustand über dem Kopf, Sichtkegel, letzte Lärmposition).
+- [ ] **M5c – Angriff und Gruppen.** Attack-Zustand (Wind-up, Treffer, Pause, Lärm), Anruf-Kette an Nachbarn, Verhalten gegen Downed (siehe Offene Punkte), Stagger-Reaktion. Test: Zombie macht Spieler Downed, zweiter Spieler revived, Zombie lässt vom Gefallenen ab.
+- [ ] **M5d – Spawner und Sleep/Wake.** Spawn-Punkte mit Spawn-Liste und Wake-Distanz, Aufräumen bei Tod nach `CorpseLifeSeconds`, Last-Test mit 30 Zombies.
+- [ ] **M5e – Aufräumen und Doku.** Testprotokoll, Milestone-Status, Roadmap, `FORGOTTENISLAND_IMPORT.md`; Alpha-Gegner (Raider/Marksman) im Dev-Level entscheiden (bleiben bis M8 oder raus).
+
+## 5. Editor-Verdrahtung (Entwurf)
+
+| Was | Wo |
+|---|---|
+| `DA_Zombie_Shambler` | `Content/Ashfall/Zombies/Data/`, erzeugt per Skript `Tools/Scripts/Make-ZombieDefinitions.py` |
+| `BP_Zombie_Shambler` | Blueprint-Kind von `AAshfallZombieCharacter`, setzt Definition und Mesh |
+| Controller-Klasse | im Character-Konstruktor gesetzt (`AIControllerClass`), kein Editor-Schritt |
+| Navmesh | `NavMeshBoundsVolume` im Test-Level (existiert im Warehouse) |
+| Spawn | `AAshfallZombieSpawner` im Level (M5d) |
+
+## 6. PIE-Abnahme (Entwurf für Orhan, 2 Spieler, Listen-Server)
+
+| # | Schritt | Erwartet |
+|---|---|---|
+| 1 | Zombie steht im Level, Spieler 1 schießt ihn an | Gesundheit sinkt, Kopfschuss tötet schneller, beide Fenster gleich |
+| 2 | Spieler 1 schießt in der Ferne (Zombie sieht ihn nicht) | Zombie dreht sich und geht zum Schussort (Debug-Kreis sichtbar) |
+| 3 | Spieler 1 sprintet nahe am Zombie vorbei | Zombie wird aufmerksam, nur wenn nah genug |
+| 4 | Zombie sieht Spieler 1 | läuft los, Spieler 2 sieht die Jagd |
+| 5 | Spieler 1 versteckt sich hinter einer Wand | Zombie geht zur letzten Position, sucht, gibt nach einer Weile auf |
+| 6 | Zombie erreicht Spieler 1 | Wind-up, Schlag, Schaden, Pause |
+| 7 | Brecheisen-Schlag auf Zombie | Stagger: kurz betäubt |
+| 8 | Zombie macht Spieler 1 Downed | Spieler 2 kann revive, Zombie wechselt auf Spieler 2 |
+| 9 | 5 Zombies, 1 Schuss | Gruppe wird angelockt, Nachbarn alarmiert |
+| 10 | Logs | kein `Accessed None`, keine `LogAshfall`-Warnungen |
+
+3–4-Spieler-Test: Schritte 4, 6, 8, 9 mit Host + 3 Clients.
+
+## 7. Bekannte Grenzen (bewusst)
+
+- Nur ein Zombie-Typ (Shambler); Läufer, Spezialtypen, Entwicklungsstufen und Wärme-Sinn kommen nach den offenen GDD-Fragen.
+- Platzhalter-Optik und -Animation (Posen sind geparkt); kein neuer Sound.
+- Kein globaler Spawn-Director und kein Tag/Nacht- oder Wetter-Einfluss auf Sicht/Gehör (Track A/M5+).
+- Navmesh-Streaming für die offene Welt kommt mit dem echten Level.
+
+## 8. Entscheidungen (Orhan, 2026-12-12: alle Vorschläge bestätigt)
+
+1. **Tempo:** Schlurfer: gehen 90 cm/s, jagen 220 cm/s (Spieler geht 250). Läufer kommen später als eigener Typ.
+2. **KI-Technik:** C++-Zustandsmaschine wie die Alpha-KI (kein StateTree/Behavior Tree in M5).
+3. **Downed-Spieler:** Zombies ignorieren Downed-Spieler und gehen zum nächsten lebenden; kein Zustand `Feeding` in M5.
+4. **Sicht:** Startwert Sichtkegel 90 Grad, 1500 cm; Werte stehen im Data Asset und sind änderbar.
+5. **Reihenfolge:** M5a läuft parallel zur M4f-Abnahme und zum 3–4-Spieler-Test (M5a ändert den Test-Gegner nicht).
