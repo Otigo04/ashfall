@@ -156,3 +156,25 @@ Setup: `L_Test_Warehouse`, 2 Spieler (Listen-Server). Konsole mit `^`. Hinweis: 
 | 9 | `H`; danach Pistole im Inventar ablegen während sie gezogen ist | Pistole verschwindet aus der Hand, Hände leer | |
 | 10 | Logs durchsuchen | kein `Accessed None`, keine `LogAshfall`-Warnungen | |
 
+
+## M4c-M4f Lärm, Nahkampf, Downed/Revive, Test-Gegner (für Orhan, 2026-12-12)
+
+Setup: `L_Test_Warehouse`, 2 Spieler (Listen-Server). Konsole mit `^`. `F3` blendet das Debug-Overlay (Texte über den Spielern) ein/aus, `Ashfall.DebugNoise 1` zeichnet Lärmkreise. M4c-M4e hast du am 2026-12-12 als "klappt" gemeldet; die Tabelle ist für M4f und die noch nie gesehenen Punkte.
+
+| # | Testschritt | Erwartet | Ergebnis |
+|---|---|---|---|
+| 1 | Beide laufen zu den zwei Test-Gegnern (ca. 11 m vor dem Spawn: Ständer mit schwarzem Körper, weißem Kopf, rotem Arm) | zwei Dummys stehen da | |
+| 2 | Spieler 1 geht nah an den Dummy "Striker" (links, näher als 2 m) | Arm hebt sich, nach ca. 0,6 s trifft er: 25 Schaden, orangefarbener Lärmkreis (mit `Ashfall.DebugNoise 1`); nächster Schlag nach 2,5 s | |
+| 3 | Spieler 1 tritt im Wind-up einen Schritt zurück | Schlag geht ins Leere | |
+| 4 | Spieler 2 beobachtet Schritt 2 | sieht den Schwung des Dummys, beide Fenster zeigen dieselbe Gesundheit | |
+| 5 | Brecheisen (`Ashfall.DebugGiveItem 0 Crowbar 1 equip`) auf den Dummy: mehrfach linke Maustaste | Dummy verliert Gesundheit, Brecheisen zieht Ausdauer ab, Lärmkreis 500 cm | |
+| 6 | Pistole/MP (Waffenkiste) auf den Dummy schießen | Trefferkreuz, Dummy verliert Gesundheit; ab 150 HP liegt er flach (rotes Trefferkreuz) | |
+| 7 | 8 Sekunden warten | Dummy steht mit voller Gesundheit wieder auf (beide Fenster) | |
+| 8 | "Bag" (rechts) beschießen/schlagen | nimmt Treffer, schlägt nie zurück | |
+| 9 | Spieler 1 bleibt beim "Striker" stehen, bis er Downed ist | "DOWNED", Verblutungs-Zeit sichtbar, Dummy ignoriert den Gefallenen und schlägt Spieler 2, wenn dieser nah ist | |
+| 10 | Spieler 2 (mit Verband, `Ashfall.DebugGiveItem 1 Bandage 2`) hält `E` auf Spieler 1 | "Hold to revive", Balken beim Helfer, nach 6 s steht Spieler 1 mit 30 HP auf, 1 Verband weniger | |
+| 11 | Beim Wiederbeleben Spieler 2 wegbewegen oder treffen lassen | Revive bricht ab | |
+| 12 | `Ashfall.DebugDummyDamage 200` (Host-Konsole) | beide Dummys fallen um und stehen nach 8 s wieder auf | |
+| 13 | Logs durchsuchen | kein `Accessed None`, keine `LogAshfall`-Warnungen | |
+
+3-4-Spieler-Test: Schritte 2, 6, 9, 10 mit Host + 3 Clients.

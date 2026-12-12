@@ -78,3 +78,4 @@ Assets were authored in ForgottenIsland by Orhan with Claude (Blender MCP, gener
 - **Unity build:** the imported code has same-named helpers in anonymous namespaces (`Load`, `Facing`); `bUseUnity = false` in `Ashfall.Build.cs`.
 - **Run from Git Bash:** `/Game/...` arguments get mangled; use PowerShell `Start-Process`.
 - M3 cleanup (2026-12-10): the alpha interaction component, inventory widget, prompt widget and the `-AshfallTestInventory` self-test were deleted; `-AshfallTest{AI,Combat,Hands,Hunt,Life,Motion}` remain. `UAshfallLootComponent` stays until M4 (alpha enemies use it).
+- M4f (2026-12-12): `AAshfallTrainingDummy` (replicated, server-side attack) is the test enemy for M4; the alpha `AAshfallShootingTarget`, `UAshfallWeaponComponent` and the alpha enemies stay until M5 replaces them with zombies.

@@ -111,7 +111,7 @@ M4f Test-Gegner (parallel ab M4b)   M4g Aufräumen/Doku am Schluss
   **Geparkt (Orhan, 2026-12-11):** Posen und Animationen (Halten, Zielen, Nachladen, Hand-IK/Hand-Meshes) werden erst nach dem Grundgerüst M4c–M4f angefasst. Die Waffen sind bis dahin spielbar, sehen aber nicht fertig aus.
   **Stand 2026-12-11 (Vormittag):** M4b-2 gebaut, Waffenkiste per Skript im Level. Orhan hat die Kiste getestet: Waffen nehmen klappt. Zwei Wuensche von ihm umgesetzt (gebaut, noch nicht getestet): (1) Waffe direkt von der Kiste in einen Ausruestungsslot ziehen (`Server_EquipFromContainer`), (2) Kiste als Ganzes anvisieren (Kugel-Sweep `InteractionAimRadius` als Rueckfall zum Strahl).
 
-### Nächste Schritte (Übergabe für die nächste Sitzung)
+### Nächste Schritte (Übergabe, Stand 2026-12-11 nachts, ERLEDIGT: Build, Waffenkiste und PIE-Test liefen am 2026-12-11)
 
 1. Orhans Unreal Editor muss zu sein (er lief 00:02, Builds und Level-Skript scheitern sonst). Nie killen, Orhan bitten.
 2. `Tools\Scripts\Build-Editor.ps1` laufen lassen, Fehler in `AshfallFirearmComponent.cpp` beheben (neu, ungebaut).
@@ -128,8 +128,9 @@ M4f Test-Gegner (parallel ab M4b)   M4g Aufräumen/Doku am Schluss
   **HUD** (`UAshfallCombatHudWidget`, nur Anzeige): "DOWNED" + Restzeit + Revive-Balken beim Gefallenen, roter Schleier; "Reviving..." + Balken beim Helfer; Namensschild "Name - DOWNED 42 s" über Gefallenen; "YOU DIED", "Respawn in N s", "Watching <Name>"; "GAME OVER" + Enter-Hinweis.
   **Debug:** `Ashfall.DebugDamage <Spieler> <Menge>` (Index oder Name) macht Downed/Tod, `Ashfall.DebugKill <Spieler>` beendet sofort, `Ashfall.DebugGiveItem 0 Bandage 2` gibt Verbände, `Ashfall.DebugRevive <Helfer> <Ziel> [Release]` setzt den Helfer neben das Ziel und startet den Revive wie bei gehaltener Taste. `DA_Item_Bandage` hatte keinen Tag `Item.Consumable.Medical` (die anderen Medizin-Items schon): per `Tools/Scripts/Set-BandageTag.py` nachgetragen.
   **Geprüft (Host + Client, Warehouse):** Debug-Schaden -> Downed (Namensschild mit Restzeit); Verbluten nach 60 s -> Dead; Tod-Overlay mit Countdown und "Watching Survivor1" auf dem Client; Respawn exakt nach 60 s, ohne Ausrüstung; `DebugRevive` -> 6 s, Verband 2 -> 1, Ziel Alive mit 30 hp; Gruppen-Wipe -> "GAME OVER" auf Host und Client, Enter am Host -> `?restart`, Client verbindet neu, alle Alive 100 hp. **Nicht im Spiel gesehen:** echtes E-Halten mit Zielen auf den Gefallenen (Aim-Box, Prompt "Hold to revive", Balken beim Helfer), Abbruch durch Wegbewegen/Treffer, Verblutungs-Anzeige auf dem Gefallenen selbst, Spieler-Logout, Solo-Tod (-> sofort Game Over, gleicher Pfad wie Wipe).
-- [ ] **M4f – Test-Gegner.** `AAshfallTrainingDummy`: Schießscheibe mit Gesundheit, schlägt auf Server-Timer nach dem nächsten Spieler (macht Schaden und Lärm). Nur zum Testen von Treffer, Downed und Revive; wird in M5 durch Zombies ersetzt.
-- [ ] **M4g – Aufräumen und Doku.** `Tools/Scripts/Make-CombatTest.py` (Test-Level mit Dummys), Test-Protokoll, Milestone-Status, Roadmap. Alpha-`UAshfallWeaponComponent` bleibt, bis M5 die Alpha-Gegner ersetzt hat; Eintrag in `FORGOTTENISLAND_IMPORT.md`.
+- [x] **M4f – Test-Gegner (gebaut und von Claude mit Host + Client geprüft 2026-12-12).** `AAshfallTrainingDummy` (`Source/Ashfall/Combat`): steht still, hat `UAshfallHealthComponent` (Team 1, 150 HP) und eine Kapsel, die Kugeln (Sichtbarkeits-Trace), Nahkampf-Sweep und Körper blockt. Server-Timer (0,2 s) sucht den nächsten lebenden Spieler (nicht Downed/Tot) in `AttackRangeCm` (220); dann Wind-up `WindupSeconds` (0,6 s), Lärm `Noise.Melee` beim Beginn, Schaden `Damage` (25) über `ApplyPointDamage` (Friendly-Fire-Regeln der Spieler gelten nicht, anderes Team), danach `AttackIntervalSeconds` (2,5 s) Pause. Wer sich im Wind-up wegbewegt (> 1,15 x Reichweite), wird verfehlt. `IAshfallStaggerInterface` ist umgesetzt: ein Stagger bricht den Schlag ab und pausiert den Dummy. Tod: liegt flach, keine Kollision, steht nach `RespawnSeconds` (8) mit voller Gesundheit wieder auf (`UAshfallHealthComponent::ResetToFull`, nur für Nicht-Spieler). Repliziert sind nur `bDead` und `SwingSerial` (Optik: Arm hebt sich und schlägt zu; Tick nur während der Animation). Alle Werte sind `EditAnywhere`; `bAttacks = false` macht daraus einen Sandsack. `Tools/Scripts/Make-TrainingDummies.py` stellt "Dummy_Striker" (schlägt zu) und "Dummy_Bag" (Sandsack) in `L_Test_Warehouse`, ca. 11 m vor den Spawn (Spieler schauen nach -X, Dummys stehen bei X=700, Y=550 und -150). Debug: `Ashfall.DebugDummyDamage <Menge>` (Server) verletzt alle Dummys, ab 150 stirbt er.
+  **Geprüft (Host + Client):** Dummy trifft den Host (100 -> 75 HP, Lärmkreis 500 cm), Tod und Aufstehen nach 8 s auf beiden Seiten sichtbar, keine `Accessed None`/Warnungen. **Nicht gesehen:** Treffer mit Schusswaffe/Brecheisen per Maus auf den Dummy (Zielen per Maus-Injektion zu ungenau, der Schadenspfad ist derselbe wie bei Mitspielern), Stagger, Downed/Revive durch den Dummy.
+- [x] **M4g – Aufräumen und Doku (2026-12-12).** Statt `Make-CombatTest.py` stellt `Make-TrainingDummies.py` die Dummys direkt in `L_Test_Warehouse` (ein eigenes Test-Level ist nicht nötig). Test-Protokoll `docs/testing/PIE_Testprotokoll.md` um "M4c-M4f" ergänzt, Roadmap und diese Datei aktualisiert, Eintrag in `FORGOTTENISLAND_IMPORT.md`. Alpha-`UAshfallWeaponComponent` und `AAshfallShootingTarget` bleiben, bis M5 die Alpha-Gegner ersetzt hat. Zusätzlich: Debug-Overlay (grüne/weiße Texte) ist standardmäßig aus, `F3` schaltet es um (`Ashfall.DebugOverlay`).
 
 ## 6. Editor-Verdrahtung (Entwurf, wird mit dem Bau genau)
 
@@ -176,9 +177,9 @@ M4f Test-Gegner (parallel ab M4b)   M4g Aufräumen/Doku am Schluss
 ## 10. Definition of Done (gesamt M4)
 
 - [x] M4a Gesundheit/Lebenszustand repliziert
-- [ ] M4b Schusswaffen server-autoritativ, Host und Client gleich
-- [ ] M4c Lärm-API mit Daten-Asset und Debug-Kreisen
-- [ ] M4d Nahkampf
-- [~] M4e Downed, Revive, Tod, Zuschauer (gebaut, Revive-Halten ungeprüft)
-- [ ] M4f Test-Gegner
-- [ ] 2-Spieler- und 3–4-Spieler-PIE-Test, Testprotokoll aktualisiert, Roadmap und diese Datei auf "erledigt"
+- [x] M4b Schusswaffen server-autoritativ, Host und Client gleich (Posen/Animation geparkt)
+- [x] M4c Lärm-API mit Daten-Asset und Debug-Kreisen (Orhan: "klappt", 2026-12-12)
+- [x] M4d Nahkampf (Orhan: "klappt", 2026-12-12)
+- [x] M4e Downed, Revive, Tod, Zuschauer (Orhan: "klappt", 2026-12-12)
+- [x] M4f Test-Gegner (gebaut, Host + Client geprüft; Orhans Abnahme steht aus)
+- [ ] 3–4-Spieler-PIE-Test und Orhans Abnahme von M4f (Testprotokoll und Roadmap sind aktualisiert); danach diese Datei auf "erledigt"

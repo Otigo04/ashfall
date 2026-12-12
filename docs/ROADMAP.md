@@ -7,7 +7,7 @@ Kritischer Pfad: M1 -> M2 -> M3 -> M4 -> M5. Jeder Meilenstein ist erst fertig, 
 | M1 | Projekt-Setup | - | S | Leeres C++-Projekt, Listen Server (ohne Session), World Partition, Streaming-Source pro Spieler | in Arbeit |
 | M2 | Framework und Testlevel | M1 | S | 5 Framework-Klassen, 2 Spieler im Testlevel | erledigt |
 | M3 | Vitals, Inventar, Interaktion | M2 | L | Survival-Schleife, Loot-Container mit Server-Lock | in Arbeit (M3.0 Items, M3a Vitals, M3b Inventar/Ausruestung/Tragelast und M3c Container + Tod-Tasche gebaut und von Orhan im 2-Spieler-PIE abgenommen, Alpha-Code entfernt; offen: 3-4-Spieler-Test) |
-| M4 | Kampf und Laerm-Events | M3 | M-L | Nah-/Fernkampf, Downed/Revive, Noise | in Arbeit (`docs/milestones/M4_Kampf_und_Laerm.md`): M4a abgenommen, M4b-1 Schusswaffen gebaut und gepusht, M4b-2 Animation + Waffenkiste geschrieben aber ungebaut |
+| M4 | Kampf und Laerm-Events | M3 | M-L | Nah-/Fernkampf, Downed/Revive, Noise | fast fertig (`docs/milestones/M4_Kampf_und_Laerm.md`): M4a-M4e abgenommen, M4f Test-Gegner (`AAshfallTrainingDummy`) und M4g Doku gebaut; offen: Orhans Abnahme M4f, 3-4-Spieler-Test, Posen/Animation geparkt |
 | M5 | Zombie-KI | M4 | L | Zombies hoeren, sehen, jagen (Server) | offen |
 | M6 | Basisbau | M3 | L | Snapping, Server-Validierung, Strukturintegritaet | offen |
 | M7 | Save/Load | M3 | M | Host-Speicherstand, Profile per UniqueNetId | offen |
