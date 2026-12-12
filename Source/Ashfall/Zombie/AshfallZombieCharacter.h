@@ -28,7 +28,7 @@ enum class EAshfallZombieState : uint8
 /**
  * Body of a zombie: hidden mannequin with the rigid parts from its definition, health (team 1), blood and ragdoll.
  * Server authoritative: health replicates through the health component, state and death through this class.
- * The brain (AAshfallZombieController) arrives in M5b.
+ * The brain is AAshfallZombieController (server only).
  */
 UCLASS()
 class ASHFALL_API AAshfallZombieCharacter : public ACharacter, public IAshfallStaggerInterface

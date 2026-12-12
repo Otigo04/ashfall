@@ -54,10 +54,15 @@ if not starts:
     raise RuntimeError("no PlayerStart in " + MAP)
 base = starts[0].get_actor_location()
 floor_z = base.z - 88.0 + 90.0   # capsule half height 90
-# players spawn facing -X; the zombies stand 14 m in front of them, behind the training dummies
+# players spawn facing -X; the zombies stand 22 m in front of them, behind the training dummies (outside their 15 m sight, inside the 35 m range of a gunshot)
 for i, dy in enumerate([-250, 0, 250]):
-    z = sub.spawn_actor_from_class(unreal.AshfallZombieCharacter, unreal.Vector(base.x - 1400, base.y + dy, floor_z), unreal.Rotator(0, 0, 0))
+    z = sub.spawn_actor_from_class(unreal.AshfallZombieCharacter, unreal.Vector(base.x - 2200, base.y + dy, floor_z), unreal.Rotator(0, 0, 0))
     z.set_actor_label("%s%d" % (LABEL_PREFIX, i + 1))
     z.set_editor_property("definition", definition)
+# A headless run creates a RecastNavMesh when the level loads and would save it EMPTY; the game would then never rebuild it
+# and every AI stands still. Remove it before saving, the game builds its own at start.
+for _a in sub.get_all_level_actors():
+    if _a.get_class().get_name() == "RecastNavMesh":
+        sub.destroy_actor(_a)
 unreal.EditorLoadingAndSavingUtils.save_dirty_packages(True, True)
 unreal.log_warning("Zombies placed: 3 near %s" % base)

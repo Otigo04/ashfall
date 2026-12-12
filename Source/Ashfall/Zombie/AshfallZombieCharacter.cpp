@@ -1,4 +1,5 @@
 #include "Zombie/AshfallZombieCharacter.h"
+#include "Zombie/AshfallZombieController.h"
 #include "Zombie/AshfallZombieDefinition.h"
 
 #include "Combat/AshfallBloodComponent.h"
@@ -48,7 +49,8 @@ AAshfallZombieCharacter::AAshfallZombieCharacter()
 	Ragdoll = CreateDefaultSubobject<UAshfallRagdollComponent>(TEXT("Ragdoll"));
 	Blood = CreateDefaultSubobject<UAshfallBloodComponent>(TEXT("Blood"));
 
-	AutoPossessAI = EAutoPossessAI::Disabled;   // M5b gives it a controller
+	AIControllerClass = AAshfallZombieController::StaticClass();
+	AutoPossessAI = EAutoPossessAI::PlacedInWorldOrSpawned;
 }
 
 void AAshfallZombieCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -157,8 +159,20 @@ void AAshfallZombieCharacter::ApplyStateSpeed()
 	{
 		return;
 	}
-	const bool bFast = State == EAshfallZombieState::Chase || State == EAshfallZombieState::Attack;
-	Movement->MaxWalkSpeed = bFast ? Definition->ChaseSpeed : Definition->WalkSpeed;
+	switch (State)
+	{
+	case EAshfallZombieState::Chase:
+	case EAshfallZombieState::Attack:
+		Movement->MaxWalkSpeed = Definition->ChaseSpeed;
+		break;
+	case EAshfallZombieState::Investigate:
+	case EAshfallZombieState::Search:
+		Movement->MaxWalkSpeed = Definition->InvestigateSpeed;
+		break;
+	default:
+		Movement->MaxWalkSpeed = Definition->WalkSpeed;
+		break;
+	}
 }
 
 void AAshfallZombieCharacter::SetZombieState(EAshfallZombieState NewState)

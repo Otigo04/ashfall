@@ -26,5 +26,10 @@ for name, dx, dy, attacks in placements:
                                        unreal.Rotator(0, 0, 0))
     dummy.set_actor_label(LABEL_PREFIX + name)
     dummy.set_editor_property("attacks", attacks)
+# A headless run creates a RecastNavMesh when the level loads and would save it EMPTY; the game would then never rebuild it
+# and every AI stands still. Remove it before saving, the game builds its own at start.
+for _a in sub.get_all_level_actors():
+    if _a.get_class().get_name() == "RecastNavMesh":
+        sub.destroy_actor(_a)
 unreal.EditorLoadingAndSavingUtils.save_dirty_packages(True, True)
 unreal.log("TrainingDummies placed: %d near %s" % (len(placements), base))

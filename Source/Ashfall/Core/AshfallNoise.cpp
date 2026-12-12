@@ -82,3 +82,53 @@ namespace AshfallNoise
 #endif
 	}
 }
+
+#if !UE_BUILD_SHIPPING
+#include "EngineUtils.h"
+#include "GameFramework/Character.h"
+#include "TimerManager.h"
+
+// Ashfall.DebugMakeNoise [Gunshot|Reload|Melee|Sprint|Drop] [DelaySeconds]: the first player character makes that noise where it stands
+// (server console). With a delay, a test can start it from -ExecCmds and watch without typing.
+static FAutoConsoleCommandWithWorldAndArgs CmdDebugMakeNoise(
+	TEXT("Ashfall.DebugMakeNoise"), TEXT("Ashfall.DebugMakeNoise [Gunshot|Reload|Melee|Sprint|Drop] [DelaySeconds]: noise at the first player (server only)."),
+	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+	{
+		if (!World || World->GetNetMode() == NM_Client)
+		{
+			return;
+		}
+		const FString Kind = Args.Num() > 0 ? Args[0] : TEXT("Gunshot");
+		const float Delay = Args.Num() > 1 ? FCString::Atof(*Args[1]) : 0.f;
+		TWeakObjectPtr<UWorld> WeakWorld(World);
+		const auto Make = [WeakWorld, Kind]()
+		{
+			UWorld* Live = WeakWorld.Get();
+			if (!Live)
+			{
+				return;
+			}
+			for (TActorIterator<ACharacter> It(Live); It; ++It)
+			{
+				if (It->IsPlayerControlled())
+				{
+					FGameplayTag Tag = AshfallNoise::Gunshot();
+					if (Kind.Equals(TEXT("Reload"), ESearchCase::IgnoreCase)) { Tag = AshfallNoise::Reload(); }
+					else if (Kind.Equals(TEXT("Melee"), ESearchCase::IgnoreCase)) { Tag = AshfallNoise::Melee(); }
+					else if (Kind.Equals(TEXT("Sprint"), ESearchCase::IgnoreCase)) { Tag = AshfallNoise::FootstepSprint(); }
+					else if (Kind.Equals(TEXT("Drop"), ESearchCase::IgnoreCase)) { Tag = AshfallNoise::ItemDrop(); }
+					AshfallNoise::Report(Live, It->GetActorLocation(), Tag, *It);
+					UE_LOG(LogAshfall, Display, TEXT("DebugMakeNoise: %s at %s"), *Kind, *It->GetActorLocation().ToString());
+					return;
+				}
+			}
+		};
+		if (Delay <= 0.f)
+		{
+			Make();
+			return;
+		}
+		FTimerHandle Handle;
+		World->GetTimerManager().SetTimer(Handle, FTimerDelegate::CreateLambda(Make), Delay, false);
+	}));
+#endif

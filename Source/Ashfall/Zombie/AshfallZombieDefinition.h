@@ -30,6 +30,35 @@ public:
 	/** Speed while hunting a player (cm/s). The player walks at 250. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Zombie|Movement", meta = (ClampMin = "0")) float ChaseSpeed = 220.f;
 
+	/** Speed while going to look at a noise or searching (cm/s). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Zombie|Movement", meta = (ClampMin = "0")) float InvestigateSpeed = 150.f;
+
+	// ---- senses
+	/** How far it sees a player (cm). The cone and the line of sight must both be free. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Zombie|Senses", meta = (ClampMin = "0")) float SightRangeCm = 1500.f;
+	/** Half the width of the view cone in degrees (45 = a 90 degree cone). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Zombie|Senses", meta = (ClampMin = "0", ClampMax = "180")) float SightHalfAngleDeg = 45.f;
+	/** A player this close is noticed without sight (cm), also from behind. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Zombie|Senses", meta = (ClampMin = "0")) float NoticeRadiusCm = 250.f;
+	/** Upper limit for the hearing sense (cm); the range of each noise (DA_NoiseProfile) is what counts. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Zombie|Senses", meta = (ClampMin = "0")) float HearingRangeCm = 6000.f;
+	/** Noises quieter than this are ignored (the profile's loudness, 1 = normal). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Zombie|Senses", meta = (ClampMin = "0")) float HearingMinLoudness = 0.f;
+
+	// ---- behaviour
+	/** Seconds without seeing the target until it starts to search. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Zombie|Behaviour", meta = (ClampMin = "0")) float LoseTargetSeconds = 3.f;
+	/** Seconds spent searching the last known place before giving up. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Zombie|Behaviour", meta = (ClampMin = "0")) float SearchSeconds = 8.f;
+	/** Seconds it stays where a noise came from before going back to wander. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Zombie|Behaviour", meta = (ClampMin = "0")) float InvestigateWaitSeconds = 4.f;
+	/** Wandering stays this close to where it started (cm). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Zombie|Behaviour", meta = (ClampMin = "0")) float WanderRadiusCm = 700.f;
+	/** Pause between two wander steps (min, max seconds). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Zombie|Behaviour") FVector2D WanderPauseSeconds = FVector2D(3.f, 9.f);
+	/** How close the chase brings it to the target (cm); the attack in M5c starts from here. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Zombie|Behaviour", meta = (ClampMin = "0")) float ChaseStopDistanceCm = 90.f;
+
 	/** 0 = a heavy hit stops it for the full time of the weapon, 1 = it ignores stagger. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Zombie|Combat", meta = (ClampMin = "0", ClampMax = "1")) float StaggerResistance = 0.f;
 };

@@ -99,5 +99,10 @@ for name, count, is_gun in WEAPON_CRATE:
             stack.set_editor_property("loaded", weapon.get_editor_property("magazine_size") if weapon else 0)
         stacks.append(stack)
 contents.set_editor_property("start_items", stacks)
+# A headless run creates a RecastNavMesh when the level loads and would save it EMPTY; the game would then never rebuild it
+# and every AI stands still. Remove it before saving, the game builds its own at start.
+for _a in sub.get_all_level_actors():
+    if _a.get_class().get_name() == "RecastNavMesh":
+        sub.destroy_actor(_a)
 unreal.EditorLoadingAndSavingUtils.save_dirty_packages(True, True)
 unreal.log("LootContainers placed: %d near %s, weapon crate with %d stacks" % (len(offsets), base, len(stacks)))
