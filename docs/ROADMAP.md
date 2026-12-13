@@ -8,7 +8,7 @@ Kritischer Pfad: M1 -> M2 -> M3 -> M4 -> M5. Jeder Meilenstein ist erst fertig, 
 | M2 | Framework und Testlevel | M1 | S | 5 Framework-Klassen, 2 Spieler im Testlevel | erledigt |
 | M3 | Vitals, Inventar, Interaktion | M2 | L | Survival-Schleife, Loot-Container mit Server-Lock | in Arbeit (M3.0 Items, M3a Vitals, M3b Inventar/Ausruestung/Tragelast und M3c Container + Tod-Tasche gebaut und von Orhan im 2-Spieler-PIE abgenommen, Alpha-Code entfernt; offen: 3-4-Spieler-Test) |
 | M4 | Kampf und Laerm-Events | M3 | M-L | Nah-/Fernkampf, Downed/Revive, Noise | fast fertig (`docs/milestones/M4_Kampf_und_Laerm.md`): M4a-M4f abgenommen, M4g Doku gebaut; offen: 3-4-Spieler-Test, Posen/Animation geparkt |
-| M5 | Zombie-KI | M4 | L | Zombies hoeren, sehen, jagen (Server) | in Arbeit (`docs/milestones/M5_Zombie-KI.md`): M5a-M5c gebaut (Koerper, Sinne, Angriff, Gruppen, Animation); offen: Abnahme M5c, M5d Spawner/Sleep-Wake, M5e Aufraeumen |
+| M5 | Zombie-KI | M4 | L | Zombies hoeren, sehen, jagen (Server) | in Arbeit (`docs/milestones/M5_Zombie-KI.md`): M5a-M5c gebaut (Koerper, Sinne, Angriff, Gruppen, Animation); M5c abgenommen; offen: M5d Spawner/Sleep-Wake, M5e Aufraeumen |
 | M6 | Basisbau | M3 | L | Snapping, Server-Validierung, Strukturintegritaet | offen |
 | M7 | Save/Load | M3 | M | Host-Speicherstand, Profile per UniqueNetId | offen |
 | M8 | Handel, Fraktionen, Quests | M3, M5 | L | Haendler, geteilte Quests, Menschen-NPCs | offen |

@@ -1,6 +1,6 @@
 # M5 – Zombie-KI
 
-> **Status:** M5a-M5c gebaut und von Claude mit Host + Client geprüft (M5c am 2026-12-13); Orhans Abnahme von M5c steht aus, M5d/M5e offen · **Größe:** L · **Hängt ab von:** M4 (Lärm-API, Gesundheit, Nahkampf, Stagger-Interface, Test-Gegner; 3–4-Spieler-Test steht noch aus)
+> **Status:** M5a-M5c gebaut und von Claude mit Host + Client geprüft (M5c am 2026-12-13); M5c von Orhan abgenommen (2026-12-13), M5d/M5e offen · **Größe:** L · **Hängt ab von:** M4 (Lärm-API, Gesundheit, Nahkampf, Stagger-Interface, Test-Gegner; 3–4-Spieler-Test steht noch aus)
 > **Quelle:** `docs/ROADMAP.md` (M5), `CLAUDE.md` Abschnitt 4 und 5.4, `docs/LORE_AND_GDD.md` Abschnitt 5 (Infizierte).
 > Mit Orhan wird Deutsch gesprochen; Code, Bezeichner, Kommentare und Commit-Messages sind Englisch.
 
