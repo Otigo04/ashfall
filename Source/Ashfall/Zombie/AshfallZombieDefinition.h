@@ -7,7 +7,7 @@
 
 class UMaterialInterface;
 
-/** Everything that makes one kind of zombie: look, toughness, tempo (DA_Zombie_*). Senses and attack values follow in M5b/M5c. */
+/** Everything that makes one kind of zombie: look, toughness, tempo, senses, behaviour and attack (DA_Zombie_*). */
 UCLASS(BlueprintType)
 class ASHFALL_API UAshfallZombieDefinition : public UPrimaryDataAsset
 {
@@ -56,9 +56,36 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Zombie|Behaviour", meta = (ClampMin = "0")) float WanderRadiusCm = 700.f;
 	/** Pause between two wander steps (min, max seconds). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Zombie|Behaviour") FVector2D WanderPauseSeconds = FVector2D(3.f, 9.f);
-	/** How close the chase brings it to the target (cm); the attack in M5c starts from here. */
+	/** How close the chase brings it to the target (cm). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Zombie|Behaviour", meta = (ClampMin = "0")) float ChaseStopDistanceCm = 90.f;
+
+	// ---- group
+	/** A chasing zombie draws the others within this distance to the spot (cm). 0 = never. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Zombie|Group", meta = (ClampMin = "0")) float AlertRadiusCm = 900.f;
+	/** Seconds between starting a chase and the others noticing it. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Zombie|Group", meta = (ClampMin = "0")) float AlertDelaySeconds = 0.6f;
+	/** Seconds between two alerts while the chase goes on. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Zombie|Group", meta = (ClampMin = "0.5")) float AlertIntervalSeconds = 4.f;
+
+	// ---- attack
+	/** It starts a swing when the target is this close (cm, centre to centre). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Zombie|Combat", meta = (ClampMin = "0")) float AttackRangeCm = 140.f;
+	/** The hit lands only if the target is still this close (cm): stepping back during the wind-up avoids it. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Zombie|Combat", meta = (ClampMin = "0")) float AttackHitRangeCm = 175.f;
+	/** ... and still in front of it, within this many degrees to each side: stepping aside avoids it too. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Zombie|Combat", meta = (ClampMin = "0", ClampMax = "180")) float AttackHalfAngleDeg = 60.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Zombie|Combat", meta = (ClampMin = "0")) float AttackDamage = 15.f;
+	/** Seconds the arms go up before the hit: the warning the player gets. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Zombie|Combat", meta = (ClampMin = "0.1")) float AttackWindupSeconds = 0.7f;
+	/** Seconds after the hit before it can move again. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Zombie|Combat", meta = (ClampMin = "0")) float AttackRecoverSeconds = 1.f;
+	/** Extra pause after the recovery before the next swing. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Zombie|Combat", meta = (ClampMin = "0")) float AttackPauseSeconds = 0.3f;
+	/** How fast it can turn after the target while the arms are up (degrees per second). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Zombie|Combat", meta = (ClampMin = "0")) float AttackTurnRateDeg = 90.f;
 
 	/** 0 = a heavy hit stops it for the full time of the weapon, 1 = it ignores stagger. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Zombie|Combat", meta = (ClampMin = "0", ClampMax = "1")) float StaggerResistance = 0.f;
+	/** Seconds after a stagger during which it cannot be staggered again, so a weapon cannot lock it for good. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Zombie|Combat", meta = (ClampMin = "0")) float StaggerImmunitySeconds = 1.5f;
 };

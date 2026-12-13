@@ -1,4 +1,5 @@
 #include "Combat/AshfallWeaponAnimInstance.h"
+#include "Combat/AshfallPoseMath.h"
 #include "Combat/AshfallWeaponDefinition.h"
 #include "Animation/AnimNodeBase.h"
 #include "Animation/AnimSequence.h"
@@ -7,6 +8,8 @@
 #include "BonePose.h"
 #include "TwoBoneIK.h"
 
+using namespace AshfallPose;
+
 namespace
 {
 	const FName SlotName(TEXT("DefaultSlot"));
@@ -14,63 +17,7 @@ namespace
 	/** Centre of the closed fist in hand_l bone space (socket HandGrip_L). Fingers +X, palm -Y. */
 	const FVector LeftFist(7.521f, -2.529f, 0.f);
 	/** The mesh faces +Y in component space; this turns "X forward, Y right" into component space. */
-	const FQuat Facing(FVector::UpVector, UE_HALF_PI);
-
-	int32 FindBone(const FBoneContainer& Bones, const TCHAR* Name)
-	{
-		const int32 MeshIndex = Bones.GetPoseBoneIndexForBoneName(FName(Name));
-		if (MeshIndex == INDEX_NONE)
-		{
-			return INDEX_NONE;
-		}
-		return Bones.MakeCompactPoseIndex(FMeshPoseBoneIndex(MeshIndex)).GetInt();
-	}
-
-	FTransform BoneInComponent(const FCompactPose& Pose, FCompactPoseBoneIndex Bone)
-	{
-		FTransform Result = FTransform::Identity;
-		while (Bone.GetInt() != INDEX_NONE)
-		{
-			Result = Result * Pose[Bone];
-			Bone = Pose.GetParentBoneIndex(Bone);
-		}
-		return Result;
-	}
-
-	/** Rotates a bone (and its children) by a rotation given in component space. */
-	void RotateBone(FCompactPose& Pose, int32 Bone, const FQuat& Delta)
-	{
-		if (Bone == INDEX_NONE)
-		{
-			return;
-		}
-		const FCompactPoseBoneIndex Index(Bone);
-		const FQuat Parent = BoneInComponent(Pose, Pose.GetParentBoneIndex(Index)).GetRotation();
-		FTransform& Local = Pose[Index];
-		FQuat NewRotation = Parent.Inverse() * Delta * Parent * Local.GetRotation();
-		NewRotation.Normalize();
-		Local.SetRotation(NewRotation);
-	}
-
-	FTransform Mix(const FTransform& A, const FTransform& B, float Alpha)
-	{
-		FTransform Result;
-		Result.Blend(A, B, FMath::Clamp(Alpha, 0.f, 1.f));
-		Result.NormalizeRotation();
-		return Result;
-	}
-
-	void BlendPoses(FCompactPose& Base, const FCompactPose& Other, float Alpha)
-	{
-		if (Alpha <= KINDA_SMALL_NUMBER)
-		{
-			return;
-		}
-		for (const FCompactPoseBoneIndex Index : Base.ForEachBoneIndex())
-		{
-			Base[Index] = Mix(Base[Index], Other[Index], Alpha);
-		}
-	}
+	const FQuat Facing = AshfallPose::MeshFacing();
 
 	/**
 	 * Replaces the spine_01 subtree with the one of Upper. spine_01 keeps its orientation in component space,

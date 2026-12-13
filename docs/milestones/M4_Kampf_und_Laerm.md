@@ -181,5 +181,5 @@ M4f Test-Gegner (parallel ab M4b)   M4g Aufräumen/Doku am Schluss
 - [x] M4c Lärm-API mit Daten-Asset und Debug-Kreisen (Orhan: "klappt", 2026-12-12)
 - [x] M4d Nahkampf (Orhan: "klappt", 2026-12-12)
 - [x] M4e Downed, Revive, Tod, Zuschauer (Orhan: "klappt", 2026-12-12)
-- [x] M4f Test-Gegner (gebaut, Host + Client geprüft; Orhans Abnahme steht aus)
-- [ ] 3–4-Spieler-PIE-Test und Orhans Abnahme von M4f (Testprotokoll und Roadmap sind aktualisiert); danach diese Datei auf "erledigt"
+- [x] M4f Test-Gegner (gebaut, Host + Client geprüft; von Orhan abgenommen 2026-12-13)
+- [ ] 3–4-Spieler-PIE-Test (Orhans Abnahme mit 2 Spielern am 2026-12-13 bestanden); danach diese Datei auf "erledigt"

@@ -11,7 +11,7 @@ class UAshfallRagdollComponent;
 class UAshfallZombieDefinition;
 class UStaticMeshComponent;
 
-/** What a zombie is doing. The server decides, clients only read it (look and sound). M5a uses Idle, Stagger, Dead; the rest comes with the AI. */
+/** What a zombie is doing. The server decides, clients only read it (look and sound). */
 UENUM(BlueprintType)
 enum class EAshfallZombieState : uint8
 {
@@ -26,8 +26,9 @@ enum class EAshfallZombieState : uint8
 };
 
 /**
- * Body of a zombie: hidden mannequin with the rigid parts from its definition, health (team 1), blood and ragdoll.
- * Server authoritative: health replicates through the health component, state and death through this class.
+ * Body of a zombie: hidden mannequin (posed by UAshfallZombieAnimInstance) with the rigid parts from its definition,
+ * health (team 1), blood and ragdoll.
+ * Server authoritative: health replicates through the health component, state, attack, stagger and death through this class.
  * The brain is AAshfallZombieController (server only).
  */
 UCLASS()
@@ -49,6 +50,17 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Zombie") bool IsZombieDead() const { return bDead; }
 	/** Server: the state the AI is in; the movement speed follows from it. Dead and Stagger are set by the body itself. */
 	void SetZombieState(EAshfallZombieState NewState);
+	/** Server: show the attack swing on every machine. The damage is the brain's business. */
+	void PlayAttack();
+
+	// for the pose, valid on every machine
+	/** Seconds since the running swing started, negative if there is none. */
+	float GetSwingAge() const;
+	/** Seconds since the running stagger started, negative if there is none. */
+	float GetStaggerAge() const;
+	float GetStaggerSeconds() const { return StaggerSeconds; }
+	float GetAttackWindup() const;
+	float GetAttackRecover() const;
 
 	// IAshfallStaggerInterface
 	virtual void ApplyStagger_Implementation(float Seconds, FVector FromDirection, AActor* Attacker) override;
@@ -66,10 +78,16 @@ private:
 	UPROPERTY(ReplicatedUsing = OnRep_Dead) bool bDead = false;
 	/** Direction of the killing hit, so every machine throws the ragdoll the same way. Set before bDead. */
 	UPROPERTY(Replicated) FVector_NetQuantizeNormal DeathDirection = FVector_NetQuantizeNormal(0.f, 0.f, 1.f);
+	// counters, so two swings or staggers in a row are both seen by the clients
+	UPROPERTY(ReplicatedUsing = OnRep_Swing) uint8 SwingSerial = 0;
+	UPROPERTY(ReplicatedUsing = OnRep_Stagger) uint8 StaggerSerial = 0;
+	UPROPERTY(Replicated) float StaggerSeconds = 0.f;
 
 	UFUNCTION() void OnRep_Definition();
 	UFUNCTION() void OnRep_State();
 	UFUNCTION() void OnRep_Dead();
+	UFUNCTION() void OnRep_Swing();
+	UFUNCTION() void OnRep_Stagger();
 	UFUNCTION() void HandleDeath(const FAshfallDamageInfo& Info);
 
 	void BuildBody();
@@ -79,5 +97,8 @@ private:
 	void BeginDeadVisuals();
 
 	FTimerHandle StaggerTimer;
+	double SwingStartTime = -1.0;     // local world time, set on every machine
+	double StaggerStartTime = -1.0;
+	double StaggerImmuneUntil = 0.0;  // server
 	bool bRagdolling = false;
 };

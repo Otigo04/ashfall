@@ -178,3 +178,25 @@ Setup: `L_Test_Warehouse`, 2 Spieler (Listen-Server). Konsole mit `^`. `F3` blen
 | 13 | Logs durchsuchen | kein `Accessed None`, keine `LogAshfall`-Warnungen | |
 
 3-4-Spieler-Test: Schritte 2, 6, 9, 10 mit Host + 3 Clients.
+
+
+## M5 Zombies: Angriff und Gruppen (für Orhan, 2026-12-13)
+
+Setup: `L_Test_Warehouse`, 2 Spieler (Listen-Server). Drei Zombies stehen 22 m vor dem Spawn. Konsole mit `^`. `Ashfall.DebugZombieAI 1` (Host) zeigt Zustand und Ziel über jedem Zombie.
+
+| # | Testschritt | Erwartet | Ergebnis |
+|---|---|---|---|
+| 1 | Zombies im Ruhezustand in beiden Fenstern beobachten | sie schlurfen mit Laufanimation umher, auch beim Host | |
+| 2 | Spieler 1 schießt einmal in die Luft | Zombies kommen, Arme beim Jagen nach vorn | |
+| 3 | Stehen bleiben, wenn ein Zombie herankommt | er holt mit beiden Armen aus, schlägt, Spieler verliert 15 Gesundheit | |
+| 4 | Beim Ausholen schnell rückwärts gehen | Schlag geht ins Leere | |
+| 5 | Beim Ausholen zur Seite hinter den Zombie laufen | Schlag geht ins Leere | |
+| 6 | Zombie mit dem Brecheisen treffen, während er ausholt | er taumelt zurück, kein Treffer | |
+| 7 | Sofort noch einmal mit dem Brecheisen treffen | Schaden ja, aber kein zweites Taumeln (kurze Immunität) | |
+| 8 | Spieler 1 lässt sich Downed schlagen | Zombies lassen ihn in Ruhe und gehen auf Spieler 2 | |
+| 9 | Spieler 2 lockt die Zombies weg, läuft zurück und belebt Spieler 1 | Revive klappt, danach können Zombies Spieler 1 wieder angreifen | |
+| 10 | Allein an einen Zombie anschleichen und ihn von hinten schlagen (andere in der Nähe) | er dreht sich und greift an, Nachbarn kommen dazu | |
+| 11 | Vor den Zombies hinter Regale/Container verschwinden | sie gehen zur letzten Position, suchen, geben nach ca. 8 s auf | |
+| 12 | Logs durchsuchen | kein `Accessed None`, keine `LogAshfall`-Warnungen | |
+
+Werte zum Ändern stehen im Asset `DA_Zombie_Shambler` (Kategorien Zombie, Group, Combat).

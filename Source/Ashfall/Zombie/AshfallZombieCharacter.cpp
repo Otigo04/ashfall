@@ -1,4 +1,5 @@
 #include "Zombie/AshfallZombieCharacter.h"
+#include "Zombie/AshfallZombieAnimInstance.h"
 #include "Zombie/AshfallZombieController.h"
 #include "Zombie/AshfallZombieDefinition.h"
 
@@ -27,13 +28,7 @@ AAshfallZombieCharacter::AAshfallZombieCharacter()
 	GetMesh()->SetSkeletalMeshAsset(Body.Object);
 	GetMesh()->SetRelativeLocationAndRotation(FVector(0.f, 0.f, -89.f), FRotator(0.f, -90.f, 0.f));
 	GetMesh()->SetHiddenInGame(true);   // the rigid parts of the definition are what is seen
-	// walk/run blend space driven by the speed of the pawn (same animation blueprint as the other characters)
-	static ConstructorHelpers::FClassFinder<UAnimInstance> Anim(
-		TEXT("/Game/Ashfall/Characters/Mannequins/Anims/Unarmed/ABP_Unarmed"));
-	if (Anim.Succeeded())
-	{
-		GetMesh()->SetAnimInstanceClass(Anim.Class);
-	}
+	GetMesh()->SetAnimInstanceClass(UAshfallZombieAnimInstance::StaticClass());
 
 	UCharacterMovementComponent* Movement = GetCharacterMovement();
 	Movement->bOrientRotationToMovement = true;
@@ -60,6 +55,9 @@ void AAshfallZombieCharacter::GetLifetimeReplicatedProps(TArray<FLifetimePropert
 	DOREPLIFETIME(AAshfallZombieCharacter, State);
 	DOREPLIFETIME(AAshfallZombieCharacter, DeathDirection);
 	DOREPLIFETIME(AAshfallZombieCharacter, bDead);
+	DOREPLIFETIME(AAshfallZombieCharacter, SwingSerial);
+	DOREPLIFETIME(AAshfallZombieCharacter, StaggerSerial);
+	DOREPLIFETIME(AAshfallZombieCharacter, StaggerSeconds);
 }
 
 // ---------------------------------------------------------------- setup
@@ -201,6 +199,11 @@ void AAshfallZombieCharacter::ApplyStagger_Implementation(float Seconds, FVector
 	{
 		return;
 	}
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (Now < StaggerImmuneUntil)
+	{
+		return;   // just got its balance back (the hit still hurts and pushes)
+	}
 	const float Resistance = Definition ? Definition->StaggerResistance : 0.f;
 	const float Duration = Seconds * (1.f - Resistance);
 	if (Duration <= 0.f)
@@ -208,8 +211,16 @@ void AAshfallZombieCharacter::ApplyStagger_Implementation(float Seconds, FVector
 		return;
 	}
 	State = EAshfallZombieState::Stagger;
+	StaggerSeconds = Duration;
+	++StaggerSerial;
+	OnRep_Stagger();   // the server (listen host) shows it too
+	StaggerImmuneUntil = Now + Duration + (Definition ? Definition->StaggerImmunitySeconds : 0.f);
+	// walking stays enabled: the knockback of the hit still moves it, the brain just stops steering
 	GetCharacterMovement()->StopMovementImmediately();
-	GetCharacterMovement()->DisableMovement();
+	if (AAshfallZombieController* Brain = Cast<AAshfallZombieController>(GetController()))
+	{
+		Brain->HandleStagger(Duration);
+	}
 	GetWorldTimerManager().SetTimer(StaggerTimer, this, &AAshfallZombieCharacter::EndStagger, Duration, false);
 }
 
@@ -219,9 +230,59 @@ void AAshfallZombieCharacter::EndStagger()
 	{
 		return;
 	}
-	GetCharacterMovement()->SetMovementMode(MOVE_Walking);
 	State = EAshfallZombieState::Idle;   // the AI picks its state again on its next think
 	ApplyStateSpeed();
+}
+
+// ---------------------------------------------------------------- attack and stagger on every machine
+
+void AAshfallZombieCharacter::PlayAttack()
+{
+	if (!HasAuthority() || bDead)
+	{
+		return;
+	}
+	++SwingSerial;
+	OnRep_Swing();
+}
+
+void AAshfallZombieCharacter::OnRep_Swing()
+{
+	// a late joiner gets the counter with the initial data: nothing to show then
+	if (HasActorBegunPlay())
+	{
+		SwingStartTime = GetWorld()->GetTimeSeconds();
+		StaggerStartTime = -1.0;
+	}
+}
+
+void AAshfallZombieCharacter::OnRep_Stagger()
+{
+	if (HasActorBegunPlay())
+	{
+		StaggerStartTime = GetWorld()->GetTimeSeconds();
+		SwingStartTime = -1.0;   // the swing is lost
+	}
+}
+
+float AAshfallZombieCharacter::GetSwingAge() const
+{
+	return SwingStartTime < 0.0 || bDead ? -1.f : static_cast<float>(GetWorld()->GetTimeSeconds() - SwingStartTime);
+}
+
+float AAshfallZombieCharacter::GetStaggerAge() const
+{
+	return StaggerStartTime < 0.0 || bDead ? -1.f : static_cast<float>(GetWorld()->GetTimeSeconds() - StaggerStartTime);
+}
+
+float AAshfallZombieCharacter::GetAttackWindup() const
+{
+	return Definition ? Definition->AttackWindupSeconds : 0.7f;
+}
+
+float AAshfallZombieCharacter::GetAttackRecover() const
+{
+	return Definition ? Definition->AttackRecoverSeconds : 1.f;
 }
 
 // ---------------------------------------------------------------- death
@@ -277,6 +338,39 @@ static void DoZombieDamage(UWorld* World, float Amount, bool bHead)
 			bHead ? TEXT("head") : TEXT("body"), Zombie->IsZombieDead());
 	}
 }
+
+// Ashfall.DebugZombieStagger <Seconds> [DelaySeconds]: staggers every zombie (server console).
+static FAutoConsoleCommandWithWorldAndArgs CmdDebugZombieStagger(
+	TEXT("Ashfall.DebugZombieStagger"), TEXT("Ashfall.DebugZombieStagger <Seconds> [DelaySeconds]: stagger every zombie (server only)."),
+	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+	{
+		if (!World || World->GetNetMode() == NM_Client)
+		{
+			return;
+		}
+		const float Seconds = Args.Num() > 0 ? FCString::Atof(*Args[0]) : 1.f;
+		const float Delay = Args.Num() > 1 ? FCString::Atof(*Args[1]) : 0.f;
+		TWeakObjectPtr<UWorld> Weak(World);
+		const auto Stagger = [Weak, Seconds]()
+		{
+			if (!Weak.IsValid())
+			{
+				return;
+			}
+			for (TActorIterator<AAshfallZombieCharacter> It(Weak.Get()); It; ++It)
+			{
+				IAshfallStaggerInterface::Execute_ApplyStagger(*It, Seconds, It->GetActorForwardVector() * -1.f, nullptr);
+				UE_LOG(LogAshfall, Display, TEXT("DebugZombieStagger: %s for %.1f s"), *It->GetName(), Seconds);
+			}
+		};
+		if (Delay <= 0.f)
+		{
+			Stagger();
+			return;
+		}
+		FTimerHandle Handle;
+		World->GetTimerManager().SetTimer(Handle, FTimerDelegate::CreateLambda(Stagger), Delay, false);
+	}));
 
 static FAutoConsoleCommandWithWorldAndArgs CmdDebugZombieDamage(
 	TEXT("Ashfall.DebugZombieDamage"), TEXT("Ashfall.DebugZombieDamage <Amount> [Head|Body] [DelaySeconds]: damage to every zombie (server only)."),

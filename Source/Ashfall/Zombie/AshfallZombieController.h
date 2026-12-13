@@ -13,8 +13,9 @@ class UAshfallZombieDefinition;
 /**
  * Brain of a zombie, server only. Hears through the noise API (AIPerception hearing), sees with its own cone check
  * and line trace (so fog and darkness can scale it later), and runs a small state machine from a timer, not a tick:
- * Idle/Wander -> Investigate (a noise) -> Chase (a player seen or very close) -> Search (lost sight) -> Wander.
- * The attack comes in M5c.
+ * Idle/Wander -> Investigate (a noise or an alert) -> Chase (a player seen, very close, or one that hurt it)
+ * -> Attack (wind-up, hit, recovery) -> Chase; Search when it loses sight, then Wander again.
+ * A chasing zombie draws the others nearby to the spot. Downed and dead players are left alone.
  */
 UCLASS()
 class ASHFALL_API AAshfallZombieController : public AAIController
@@ -26,6 +27,11 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Zombie") AActor* GetTarget() const { return Target.Get(); }
 
+	/** A noise, or another zombie chasing something at Where: go and look unless already busy with a player. */
+	void ReceiveAlert(const FVector& Where);
+	/** The body was knocked off balance: the swing is lost, no steering until it is over. */
+	void HandleStagger(float Seconds);
+
 protected:
 	virtual void OnPossess(APawn* InPawn) override;
 	virtual void OnUnPossess() override;
@@ -35,6 +41,7 @@ private:
 	UPROPERTY(Transient) TObjectPtr<const UAshfallZombieDefinition> Definition;
 
 	UFUNCTION() void HandlePerception(AActor* Actor, FAIStimulus Stimulus);
+	UFUNCTION() void HandleDamaged(const FAshfallDamageInfo& Info);
 
 	/** The think timer: senses and decisions, a few times a second. */
 	void Think();
@@ -44,6 +51,10 @@ private:
 	// ---- senses
 	/** Nearest living, non-allied player that can be seen or is very close, or null. */
 	AActor* FindVisiblePlayer() const;
+	/** Inside the view cone with a free line of sight, or very close. */
+	bool CanSee(const AActor* Candidate) const;
+	/** Nearest living player with a free line of sight, all around: who to turn to when the victim goes down. */
+	AActor* FindNearbyPlayer() const;
 	bool IsValidTarget(const AActor* Candidate) const;
 
 	// ---- states
@@ -58,6 +69,18 @@ private:
 	void GoTo(const FVector& Where, float AcceptRadius);
 	void DrawDebug(double Now) const;
 
+	// ---- attack and group
+	void StartAttack();
+	void ResolveAttack();
+	void EndAttack();
+	void CancelAttack();
+	/** True if a swing from here would reach Victim: distance, height, angle (degrees to each side) and line of sight. */
+	bool IsInReach(const AActor* Victim, float RangeCm, float HalfAngleDeg) const;
+	/** The body turns to the victim instead of where it walks, until StopFacing. */
+	void FaceTarget(const AActor* Victim, float TurnRateDeg);
+	void StopFacing();
+	void AlertOthers();
+
 	TWeakObjectPtr<AActor> Target;
 	FVector Home = FVector::ZeroVector;
 	FVector Interest = FVector::ZeroVector;   // noise place or last place the target was seen
@@ -65,7 +88,13 @@ private:
 	double StateSince = 0.0;
 	double LastSeenTime = 0.0;
 	double NextWanderTime = 0.0;
+	double NextAttackTime = 0.0;
+	double NextAlertTime = 0.0;
 	bool bArrived = false;
+	bool bSwinging = false;      // wind-up of an attack: the hit is still to come
+	bool bResumeMove = false;    // a stagger stopped the walk to a noise or search spot
+	float NormalTurnRate = 180.f;
+	FTimerHandle AttackTimer;
 	EAshfallZombieState CurrentState = EAshfallZombieState::Idle;
 	FTimerHandle ThinkTimer;
 };
