@@ -275,6 +275,25 @@ namespace
 	}
 }
 
+// Ashfall.DebugInvulnerable: no player takes damage any more (server only), for load tests.
+static FAutoConsoleCommandWithWorld GDebugInvulnerable(
+	TEXT("Ashfall.DebugInvulnerable"), TEXT("Server only: players take no more damage."),
+	FConsoleCommandWithWorldDelegate::CreateLambda([](UWorld* World)
+	{
+		if (!World || World->GetNetMode() == NM_Client || !World->GetGameState())
+		{
+			return;
+		}
+		for (const APlayerState* PS : World->GetGameState()->PlayerArray)
+		{
+			const APawn* Body = PS ? PS->GetPawn() : nullptr;
+			if (UAshfallHealthComponent* Health = Body ? Body->FindComponentByClass<UAshfallHealthComponent>() : nullptr)
+			{
+				Health->bInvulnerable = true;
+			}
+		}
+	}));
+
 // Ashfall.DebugDamage <Target> <Amount> [Attacker]   (server only; Attacker makes it a hit from that player, e.g. to try friendly fire)
 static FAutoConsoleCommandWithWorldAndArgs GDebugDamage(
 	TEXT("Ashfall.DebugDamage"),

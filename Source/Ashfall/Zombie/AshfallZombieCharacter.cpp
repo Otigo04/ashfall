@@ -2,6 +2,7 @@
 #include "Zombie/AshfallZombieAnimInstance.h"
 #include "Zombie/AshfallZombieController.h"
 #include "Zombie/AshfallZombieDefinition.h"
+#include "Zombie/AshfallZombieSubsystem.h"
 
 #include "Combat/AshfallBloodComponent.h"
 #include "Combat/AshfallRagdollComponent.h"
@@ -13,6 +14,7 @@
 #include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "HAL/IConsoleManager.h"
+#include "NavigationSystem.h"
 #include "GameFramework/DamageType.h"
 #include "Kismet/GameplayStatics.h"
 #include "Net/UnrealNetwork.h"
@@ -55,6 +57,7 @@ void AAshfallZombieCharacter::GetLifetimeReplicatedProps(TArray<FLifetimePropert
 	DOREPLIFETIME(AAshfallZombieCharacter, State);
 	DOREPLIFETIME(AAshfallZombieCharacter, DeathDirection);
 	DOREPLIFETIME(AAshfallZombieCharacter, bDead);
+	DOREPLIFETIME(AAshfallZombieCharacter, bAsleep);
 	DOREPLIFETIME(AAshfallZombieCharacter, SwingSerial);
 	DOREPLIFETIME(AAshfallZombieCharacter, StaggerSerial);
 	DOREPLIFETIME(AAshfallZombieCharacter, StaggerSeconds);
@@ -135,7 +138,12 @@ void AAshfallZombieCharacter::BeginPlay()
 	if (HasAuthority())
 	{
 		Health->OnDeath.AddDynamic(this, &AAshfallZombieCharacter::HandleDeath);
+		if (UAshfallZombieSubsystem* Subsystem = GetWorld()->GetSubsystem<UAshfallZombieSubsystem>())
+		{
+			Subsystem->Register(this);
+		}
 	}
+	ApplySleep();   // a late joiner can get a sleeping zombie
 	if (bDead)
 	{
 		BeginDeadVisuals();   // joined late and the zombie is already down
@@ -146,6 +154,93 @@ void AAshfallZombieCharacter::OnRep_Definition()
 {
 	BuildBody();
 	ApplyDefinition();
+}
+
+void AAshfallZombieCharacter::EndPlay(const EEndPlayReason::Type Reason)
+{
+	if (UAshfallZombieSubsystem* Subsystem = GetWorld()->GetSubsystem<UAshfallZombieSubsystem>())
+	{
+		Subsystem->Unregister(this);
+	}
+	Super::EndPlay(Reason);
+}
+
+// ---------------------------------------------------------------- spawn and sleep
+
+bool AAshfallZombieCharacter::Spawn(UWorld* World, UAshfallZombieDefinition* InDefinition, const FVector& Floor, float Yaw,
+	TArray<TWeakObjectPtr<AAshfallZombieCharacter>>& Into)
+{
+	if (!World || !InDefinition || World->GetNetMode() == NM_Client)
+	{
+		return false;
+	}
+	const float HalfHeight = GetDefault<AAshfallZombieCharacter>()->GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight();
+	const FTransform Where(FRotator(0.f, Yaw, 0.f), Floor + FVector(0.f, 0.f, HalfHeight + 2.f));
+	AAshfallZombieCharacter* Zombie = World->SpawnActorDeferred<AAshfallZombieCharacter>(StaticClass(), Where, nullptr, nullptr,
+		ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButDontSpawnIfColliding);
+	if (!Zombie)
+	{
+		return false;
+	}
+	Zombie->Definition = InDefinition;   // before the components initialise: the body and the brain read it
+	Zombie->FinishSpawning(Where);
+	if (!IsValid(Zombie))
+	{
+		return false;
+	}
+	Into.Add(Zombie);
+	return true;
+}
+
+void AAshfallZombieCharacter::SetAsleep(bool bNewAsleep)
+{
+	if (!HasAuthority() || bDead || bAsleep == bNewAsleep)
+	{
+		return;
+	}
+	AAshfallZombieController* Brain = Cast<AAshfallZombieController>(GetController());
+	if (bNewAsleep)
+	{
+		GetWorldTimerManager().ClearTimer(StaggerTimer);
+		if (Brain)
+		{
+			Brain->SetAsleep(true);
+		}
+		State = EAshfallZombieState::Idle;
+		bAsleep = true;
+		ApplySleep();
+		SetNetDormancy(DORM_DormantAll);   // the last state still goes out first
+	}
+	else
+	{
+		SetNetDormancy(DORM_Awake);
+		bAsleep = false;
+		ApplySleep();
+		if (Brain)
+		{
+			Brain->SetAsleep(false);
+		}
+	}
+}
+
+void AAshfallZombieCharacter::ApplySleep()
+{
+	if (bDead)
+	{
+		return;
+	}
+	if (bAsleep)
+	{
+		GetCharacterMovement()->StopMovementImmediately();
+	}
+	SetActorTickEnabled(!bAsleep);
+	GetCharacterMovement()->SetComponentTickEnabled(!bAsleep);
+	GetMesh()->SetComponentTickEnabled(!bAsleep);
+}
+
+void AAshfallZombieCharacter::OnRep_Asleep()
+{
+	ApplySleep();
 }
 
 // ---------------------------------------------------------------- state
@@ -290,6 +385,12 @@ float AAshfallZombieCharacter::GetAttackRecover() const
 void AAshfallZombieCharacter::HandleDeath(const FAshfallDamageInfo& Info)
 {
 	GetWorldTimerManager().ClearTimer(StaggerTimer);
+	if (bAsleep)
+	{
+		SetNetDormancy(DORM_Awake);
+		bAsleep = false;
+		ApplySleep();   // the corpse has to fall
+	}
 	DeathDirection = Info.Direction.GetSafeNormal().IsNearlyZero() ? FVector(0.f, 0.f, 1.f) : Info.Direction.GetSafeNormal();
 	State = EAshfallZombieState::Dead;
 	bDead = true;
@@ -315,6 +416,7 @@ void AAshfallZombieCharacter::BeginDeadVisuals()
 		return;
 	}
 	bRagdolling = true;
+	GetMesh()->SetComponentTickEnabled(true);   // in case it died right out of its sleep
 	FAshfallDamageInfo Info;
 	Info.Direction = DeathDirection;
 	Ragdoll->StartRagdoll(Info);   // clients never see the health event, only this replicated flag
@@ -370,6 +472,39 @@ static FAutoConsoleCommandWithWorldAndArgs CmdDebugZombieStagger(
 		}
 		FTimerHandle Handle;
 		World->GetTimerManager().SetTimer(Handle, FTimerDelegate::CreateLambda(Stagger), Delay, false);
+	}));
+
+// Ashfall.DebugSpawnZombies <Count> [DistanceCm]: a crowd in front of the first player, the same kind as the placed ones (load test).
+static FAutoConsoleCommandWithWorldAndArgs CmdDebugSpawnZombies(
+	TEXT("Ashfall.DebugSpawnZombies"), TEXT("Ashfall.DebugSpawnZombies <Count> [DistanceCm]: spawn zombies in front of a player (server only)."),
+	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+	{
+		if (!World || World->GetNetMode() == NM_Client)
+		{
+			return;
+		}
+		const TArray<APawn*> Players = UAshfallZombieSubsystem::PlayerBodies(World);
+		TActorIterator<AAshfallZombieCharacter> First(World);
+		const UNavigationSystemV1* Navigation = FNavigationSystem::GetCurrent<UNavigationSystemV1>(World);
+		if (Players.IsEmpty() || !First || !First->Definition || !Navigation)
+		{
+			UE_LOG(LogAshfall, Warning, TEXT("DebugSpawnZombies: needs a player, a zombie in the level (for its kind) and a navmesh."));
+			return;
+		}
+		UAshfallZombieDefinition* Kind = First->Definition;
+		const int32 Count = Args.Num() > 0 ? FCString::Atoi(*Args[0]) : 10;
+		const float Distance = Args.Num() > 1 ? FCString::Atof(*Args[1]) : 2500.f;
+		const FVector Centre = Players[0]->GetActorLocation() + Players[0]->GetActorForwardVector() * Distance;
+		TArray<TWeakObjectPtr<AAshfallZombieCharacter>> Spawned;
+		for (int32 Try = 0; Try < Count * 6 && Spawned.Num() < Count; ++Try)
+		{
+			FNavLocation Spot;
+			if (Navigation->GetRandomReachablePointInRadius(Centre, 900.f, Spot))
+			{
+				AAshfallZombieCharacter::Spawn(World, Kind, Spot.Location, FMath::FRandRange(-180.f, 180.f), Spawned);
+			}
+		}
+		UE_LOG(LogAshfall, Display, TEXT("DebugSpawnZombies: %d of %d"), Spawned.Num(), Count);
 	}));
 
 static FAutoConsoleCommandWithWorldAndArgs CmdDebugZombieDamage(

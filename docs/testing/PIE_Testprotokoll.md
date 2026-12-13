@@ -200,3 +200,18 @@ Setup: `L_Test_Warehouse`, 2 Spieler (Listen-Server). Drei Zombies stehen 22 m v
 | 12 | Logs durchsuchen | kein `Accessed None`, keine `LogAshfall`-Warnungen | |
 
 Werte zum Ändern stehen im Asset `DA_Zombie_Shambler` (Kategorien Zombie, Group, Combat).
+
+## M5d Zombie-Spawner und Schlafen (für Orhan, 2026-12-14)
+
+Setup: `L_Test_Warehouse`, 2 Spieler (Listen-Server). Hinten in der Halle liegt `ZombieSpawner_Back`. Konsole (`^`) immer im Host-Fenster.
+
+| # | Testschritt | Erwartet | Ergebnis |
+|---|---|---|---|
+| 1 | Am Start stehen bleiben, `Ashfall.DebugZombieStats` | im Log (oder `showlog`) "awake 3, asleep 0, dead 0" | |
+| 2 | Die drei Zombies töten oder umgehen und nach hinten in die Halle laufen | unterwegs erscheinen 4 weitere Zombies, ohne dass man sie auftauchen sieht | |
+| 3 | Alle 4 töten, weglaufen, wieder hingehen | es kommen keine neuen | |
+| 4 | `Ashfall.DebugZombieSleepDistance 1500 1200`, weit weg von allen Zombies stehen | ruhige Zombies frieren ein (schlafen), jagende nicht | |
+| 5 | Auf einen schlafenden Zombie schießen | er wacht auf und kommt | |
+| 6 | `Ashfall.DebugZombieSleepDistance 7000 6000` | alle bewegen sich wieder, auch beim Client | |
+| 7 | `Ashfall.DebugInvulnerable`, dann `Ashfall.DebugSpawnZombies 27`, einmal schießen, `stat unit` | Horde kommt, Spiel bleibt flüssig (Frame unter 16 ms) | |
+| 8 | Logs durchsuchen | kein `Accessed None`, keine `LogAshfall`-Warnungen | |

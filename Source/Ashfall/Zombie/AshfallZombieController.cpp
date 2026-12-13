@@ -1,5 +1,6 @@
 #include "Zombie/AshfallZombieController.h"
 #include "Zombie/AshfallZombieDefinition.h"
+#include "Zombie/AshfallZombieSubsystem.h"
 
 #include "Combat/AshfallHealthComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -79,10 +80,37 @@ void AAshfallZombieController::OnPossess(APawn* InPawn)
 
 	const double Now = GetWorld()->GetTimeSeconds();
 	StateSince = Now;
-	NextWanderTime = Now + FMath::FRandRange(Definition->WanderPauseSeconds.X, Definition->WanderPauseSeconds.Y);
+	StartThinking();
+}
+
+void AAshfallZombieController::StartThinking()
+{
+	NextWanderTime = GetWorld()->GetTimeSeconds() + FMath::FRandRange(Definition->WanderPauseSeconds.X, Definition->WanderPauseSeconds.Y);
 	// start the timers at a random offset so a crowd does not think in the same frame
 	GetWorldTimerManager().SetTimer(ThinkTimer, this, &AAshfallZombieController::Think, ThinkIntervalSeconds, true,
 		FMath::FRandRange(0.f, ThinkIntervalSeconds));
+}
+
+void AAshfallZombieController::SetAsleep(bool bNewAsleep)
+{
+	if (!Definition)
+	{
+		return;
+	}
+	GetPerceptionComponent()->SetSenseEnabled(UAISense_Hearing::StaticClass(), !bNewAsleep);
+	if (bNewAsleep)
+	{
+		CancelAttack();
+		GetWorldTimerManager().ClearTimer(ThinkTimer);
+		StopMovement();
+		Target.Reset();
+		bResumeMove = false;
+		CurrentState = EAshfallZombieState::Idle;
+	}
+	else
+	{
+		StartThinking();
+	}
 }
 
 void AAshfallZombieController::OnUnPossess()
@@ -186,7 +214,7 @@ void AAshfallZombieController::ReceiveAlert(const FVector& Where)
 {
 	const AAshfallZombieCharacter* Zombie = GetZombie();
 	// a chase or a swing is not interrupted; everything else goes to look
-	if (!Zombie || !Definition || Zombie->IsZombieDead() || Zombie->GetZombieState() == EAshfallZombieState::Stagger
+	if (!Zombie || !Definition || Zombie->IsZombieDead() || Zombie->IsAsleep() || Zombie->GetZombieState() == EAshfallZombieState::Stagger
 		|| CurrentState == EAshfallZombieState::Chase || CurrentState == EAshfallZombieState::Attack)
 	{
 		return;
@@ -196,6 +224,10 @@ void AAshfallZombieController::ReceiveAlert(const FVector& Where)
 
 void AAshfallZombieController::HandleDamaged(const FAshfallDamageInfo& Info)
 {
+	if (AAshfallZombieCharacter* Body = GetZombie(); Body && Body->IsAsleep())
+	{
+		Body->SetAsleep(false);   // shot from far away
+	}
 	if (!GetZombie() || !Definition || CurrentState == EAshfallZombieState::Chase || CurrentState == EAshfallZombieState::Attack)
 	{
 		return;
@@ -334,14 +366,15 @@ void AAshfallZombieController::HandleStagger(float Seconds)
 void AAshfallZombieController::AlertOthers()
 {
 	const APawn* Body = GetPawn();
-	if (!Body || !Definition || Definition->AlertRadiusCm <= 0.f)
+	const UAshfallZombieSubsystem* Zombies = GetWorld()->GetSubsystem<UAshfallZombieSubsystem>();
+	if (!Body || !Zombies || !Definition || Definition->AlertRadiusCm <= 0.f)
 	{
 		return;
 	}
-	for (TActorIterator<AAshfallZombieCharacter> It(GetWorld()); It; ++It)
+	for (const TWeakObjectPtr<AAshfallZombieCharacter>& Entry : Zombies->GetZombies())
 	{
-		AAshfallZombieCharacter* Other = *It;
-		if (Other == Body || Other->IsZombieDead()
+		AAshfallZombieCharacter* Other = Entry.Get();
+		if (!Other || Other == Body || Other->IsZombieDead()
 			|| FVector::DistSquared(Other->GetActorLocation(), Body->GetActorLocation()) > FMath::Square(Definition->AlertRadiusCm))
 		{
 			continue;

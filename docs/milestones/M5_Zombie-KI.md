@@ -1,6 +1,6 @@
 # M5 – Zombie-KI
 
-> **Status:** M5a-M5c gebaut und von Claude mit Host + Client geprüft (M5c am 2026-12-13); M5c von Orhan abgenommen (2026-12-13), M5d/M5e offen · **Größe:** L · **Hängt ab von:** M4 (Lärm-API, Gesundheit, Nahkampf, Stagger-Interface, Test-Gegner; 3–4-Spieler-Test steht noch aus)
+> **Status:** M5a-M5c von Orhan abgenommen (2026-12-13); M5d gebaut und von Claude geprüft (2026-12-14), Abnahme steht aus; M5e offen · **Größe:** L · **Hängt ab von:** M4 (Lärm-API, Gesundheit, Nahkampf, Stagger-Interface, Test-Gegner; 3–4-Spieler-Test steht noch aus)
 > **Quelle:** `docs/ROADMAP.md` (M5), `CLAUDE.md` Abschnitt 4 und 5.4, `docs/LORE_AND_GDD.md` Abschnitt 5 (Infizierte).
 > Mit Orhan wird Deutsch gesprochen; Code, Bezeichner, Kommentare und Commit-Messages sind Englisch.
 
@@ -65,7 +65,14 @@ Regeln:
   - **Behobener Fehler (von Orhan gemeldet):** Beim Host hatten Zombies keine Laufanimation. Ursache: `ABP_Unarmed` braucht Beschleunigung, KI-Pfadbewegung setzt auf dem Server keine; Clients leiten sie aus der Geschwindigkeit ab. Die neue AnimInstance liest die Geschwindigkeit.
   - **Debug:** `Ashfall.DebugZombieStagger <Sekunden> [Verzögerung]`, `Ashfall.DebugZombiePlace <Index> <X> <Y> <Yaw> [Verzögerung]`, `Ashfall.DebugShots <Verzögerung> <Anzahl> <Abstand> <Pfad>` (Screenshots ohne Eingabe, mit `-RenderOffscreen`), `Ashfall.DebugZombieAI 1` loggt jetzt Zustandswechsel.
   - **Geprüft:** Angriff, Downed, Zielwechsel, Tod/Game Over, Stagger-Abbruch und Immunität, Gruppen-Alarm, Animation auf Host und Client. **Nicht geprüft:** Ausweichen durch Zurückgehen/Seitschritt, Brecheisen und Kugeln per Maus, Search/Aufgeben, Wand dazwischen, 3–4 Spieler.
-- [ ] **M5d – Spawner und Sleep/Wake.** Spawn-Punkte mit Spawn-Liste und Wake-Distanz, Aufräumen bei Tod nach `CorpseLifeSeconds`, Last-Test mit 30 Zombies.
+- [x] **M5d – Spawner und Sleep/Wake (gebaut und von Claude geprüft 2026-12-14).**
+  - **Spawner** `AAshfallZombieSpawner` (nur Server): `Spawns` (Art + Gewicht), `Count` 4, `SpawnRadiusCm` 500, `ActivationDistanceCm` 3000, `MinPlayerDistanceCm` 1200, `bOnlyOutOfSight` (niemand darf sie auftauchen sehen), `RespawnSeconds` (0 = einmal leer, bleibt leer), `MaxPerUpdate` 2.
+  - **Schlafen:** `UAshfallZombieSubsystem` (ein Timer, 0,5 s) legt Zombies schlafen, die weiter als `SleepDistanceCm` (7000) von allen Spielern weg sind und nichts vorhaben (Idle/Wander), und weckt sie ab `WakeDistanceCm` (6000). Schlafend: keine KI, kein Gehör, keine Bewegung/Animation, Netz-Dormancy. Schaden weckt sie. Tote Spieler zählen nicht, Downed zählen.
+  - **Einstellungen:** Project Settings -> Game -> Ashfall Zombies (`SleepDistanceCm`, `WakeDistanceCm`, `UpdateIntervalSeconds`, `MaxAliveZombies` 60).
+  - **Level:** `Tools/Scripts/Make-ZombieSpawners.py` stellt `ZombieSpawner_Back` (4 Zombies, Auslösung 25 m) hinten in `L_Test_Warehouse`.
+  - **Debug:** `Ashfall.DebugZombieStats`, `Ashfall.DebugZombieSleepDistance <Schlaf> <Weck>`, `Ashfall.DebugSpawnZombies <Anzahl> [Abstand]`, `Ashfall.DebugPlayerPlace <X> <Y> [Spieler]`, `Ashfall.DebugInvulnerable`, `Ashfall.DebugAfter <Sekunden> <Befehl>`.
+  - **Lasttest (4 Spieler, 30 wache Zombies, Host rendert 1080p, 3 Clients ohne Grafik auf demselben PC):** Frame 10,8 ms (p95 11,7), Game Thread 7,5 ms (p95 9,4); mit 3 ruhenden Zombies 8,1 / 2,5 ms. Keine Optimierung nötig. Die drei Ausreißer im Profil waren die Test-Screenshots.
+  - **Geprüft:** Schlafen/Aufwachen, Schaden und Tod im Schlaf (auf dem Client sichtbar), Spawner-Auslösung, keine Fehler. **Nicht geprüft:** Nachschub (`RespawnSeconds` > 0), Sicht-Regel mit mehreren Verstecken, World-Partition-Zellen (Testlevel ist eine Halle).
 - [ ] **M5e – Aufräumen und Doku.** Testprotokoll, Milestone-Status, Roadmap, `FORGOTTENISLAND_IMPORT.md`; Alpha-Gegner (Raider/Marksman) im Dev-Level entscheiden (bleiben bis M8 oder raus).
 
 ## 5. Editor-Verdrahtung (Entwurf)

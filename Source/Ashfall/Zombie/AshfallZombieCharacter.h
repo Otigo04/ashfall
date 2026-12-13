@@ -50,6 +50,17 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Zombie") bool IsZombieDead() const { return bDead; }
 	/** Server: the state the AI is in; the movement speed follows from it. Dead and Stagger are set by the body itself. */
 	void SetZombieState(EAshfallZombieState NewState);
+	/**
+	 * Server: puts a new zombie on the floor point Floor and adds it to Into. False if something is in the way.
+	 * Used by spawners; placed zombies need nothing.
+	 */
+	static bool Spawn(UWorld* World, UAshfallZombieDefinition* Definition, const FVector& Floor, float Yaw,
+		TArray<TWeakObjectPtr<AAshfallZombieCharacter>>& Into);
+
+	/** Server: far from every player. No AI, movement, animation or network updates until it is woken. */
+	void SetAsleep(bool bNewAsleep);
+	bool IsAsleep() const { return bAsleep; }
+
 	/** Server: show the attack swing on every machine. The damage is the brain's business. */
 	void PlayAttack();
 
@@ -67,6 +78,7 @@ public:
 
 protected:
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 
 private:
 	UPROPERTY(VisibleAnywhere, Category = "Components") TObjectPtr<UAshfallHealthComponent> Health;
@@ -76,6 +88,7 @@ private:
 
 	UPROPERTY(ReplicatedUsing = OnRep_State) EAshfallZombieState State = EAshfallZombieState::Idle;
 	UPROPERTY(ReplicatedUsing = OnRep_Dead) bool bDead = false;
+	UPROPERTY(ReplicatedUsing = OnRep_Asleep) bool bAsleep = false;
 	/** Direction of the killing hit, so every machine throws the ragdoll the same way. Set before bDead. */
 	UPROPERTY(Replicated) FVector_NetQuantizeNormal DeathDirection = FVector_NetQuantizeNormal(0.f, 0.f, 1.f);
 	// counters, so two swings or staggers in a row are both seen by the clients
@@ -88,12 +101,14 @@ private:
 	UFUNCTION() void OnRep_Dead();
 	UFUNCTION() void OnRep_Swing();
 	UFUNCTION() void OnRep_Stagger();
+	UFUNCTION() void OnRep_Asleep();
 	UFUNCTION() void HandleDeath(const FAshfallDamageInfo& Info);
 
 	void BuildBody();
 	void ApplyDefinition();
 	void ApplyStateSpeed();
 	void EndStagger();
+	void ApplySleep();
 	void BeginDeadVisuals();
 
 	FTimerHandle StaggerTimer;

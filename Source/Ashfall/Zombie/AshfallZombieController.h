@@ -29,6 +29,8 @@ public:
 
 	/** A noise, or another zombie chasing something at Where: go and look unless already busy with a player. */
 	void ReceiveAlert(const FVector& Where);
+	/** The body goes to sleep or wakes: no thinking and no hearing while asleep, everything on its mind is forgotten. */
+	void SetAsleep(bool bNewAsleep);
 	/** The body was knocked off balance: the swing is lost, no steering until it is over. */
 	void HandleStagger(float Seconds);
 
@@ -45,6 +47,7 @@ private:
 
 	/** The think timer: senses and decisions, a few times a second. */
 	void Think();
+	void StartThinking();
 	void EnterState(EAshfallZombieState NewState);
 	AAshfallZombieCharacter* GetZombie() const { return Cast<AAshfallZombieCharacter>(GetPawn()); }
 
