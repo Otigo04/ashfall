@@ -182,7 +182,7 @@ Setup: `L_Test_Warehouse`, 2 Spieler (Listen-Server). Konsole mit `^`. `F3` blen
 
 ## M5 Zombies: Angriff und Gruppen (für Orhan, 2026-12-13)
 
-Setup: `L_Test_Warehouse`, 2 Spieler (Listen-Server). Drei Zombies stehen 22 m vor dem Spawn. Konsole mit `^`. `Ashfall.DebugZombieAI 1` (Host) zeigt Zustand und Ziel über jedem Zombie.
+Setup: `L_Test_Warehouse`, 2 Spieler (Listen-Server). Die Zombies stehen zufällig in der hinteren Hallenhälfte (siehe M5d). Konsole mit `^`. `Ashfall.DebugZombieAI 1` (Host) zeigt Zustand und Ziel über jedem Zombie.
 
 | # | Testschritt | Erwartet | Ergebnis |
 |---|---|---|---|
@@ -201,17 +201,20 @@ Setup: `L_Test_Warehouse`, 2 Spieler (Listen-Server). Drei Zombies stehen 22 m v
 
 Werte zum Ändern stehen im Asset `DA_Zombie_Shambler` (Kategorien Zombie, Group, Combat).
 
-## M5d Zombie-Spawner und Schlafen (für Orhan, 2026-12-14)
+## M5d Zombie-Bevölkerung und Schlafen (für Orhan, 2026-12-14)
 
-Setup: `L_Test_Warehouse`, 2 Spieler (Listen-Server). Hinten in der Halle liegt `ZombieSpawner_Back`. Konsole (`^`) immer im Host-Fenster.
+Setup: `L_Test_Warehouse`, 2 Spieler (Listen-Server). Konsole (`^`) immer im Host-Fenster.
 
 | # | Testschritt | Erwartet | Ergebnis |
 |---|---|---|---|
-| 1 | Am Start stehen bleiben, `Ashfall.DebugZombieStats` | im Log (oder `showlog`) "awake 3, asleep 0, dead 0" | |
-| 2 | Die drei Zombies töten oder umgehen und nach hinten in die Halle laufen | unterwegs erscheinen 4 weitere Zombies, ohne dass man sie auftauchen sieht | |
-| 3 | Alle 4 töten, weglaufen, wieder hingehen | es kommen keine neuen | |
-| 4 | `Ashfall.DebugZombieSleepDistance 1500 1200`, weit weg von allen Zombies stehen | ruhige Zombies frieren ein (schlafen), jagende nicht | |
-| 5 | Auf einen schlafenden Zombie schießen | er wacht auf und kommt | |
-| 6 | `Ashfall.DebugZombieSleepDistance 7000 6000` | alle bewegen sich wieder, auch beim Client | |
-| 7 | `Ashfall.DebugInvulnerable`, dann `Ashfall.DebugSpawnZombies 27`, einmal schießen, `stat unit` | Horde kommt, Spiel bleibt flüssig (Frame unter 16 ms) | |
-| 8 | Logs durchsuchen | kein `Accessed None`, keine `LogAshfall`-Warnungen | |
+| 1 | Nach dem Start stehen bleiben und umschauen | kein Zombie in der Nähe, vorne ist Ruhe | |
+| 2 | Langsam nach hinten gehen | dort stehen oder schlurfen Zombies, einzeln oder in kleinen Gruppen; keiner taucht vor deinen Augen auf | |
+| 3 | Dreimal neu starten und jedes Mal nachsehen | jedes Mal andere Anzahl (6–12) und andere Orte | |
+| 4 | Alle töten, die Halle ablaufen, 2 Minuten warten | es kommen keine neuen, Looten in Ruhe | |
+| 5 | Neu starten, `Ashfall.DebugZombieSleepDistance 1500 1200`, am Start stehen | entfernte ruhige Zombies frieren ein, jagende nicht | |
+| 6 | Auf einen schlafenden Zombie schießen | er wacht auf und kommt | |
+| 7 | `Ashfall.DebugZombieSleepDistance 7000 6000` | alle bewegen sich wieder, auch beim Client | |
+| 8 | `Ashfall.DebugInvulnerable`, dann `Ashfall.DebugSpawnZombies 27`, einmal schießen, `stat unit` | Horde kommt, Spiel bleibt flüssig (Frame unter 16 ms) | |
+| 9 | Logs durchsuchen | kein `Accessed None`, keine `LogAshfall`-Warnungen | |
+
+Anzahl und Abstände ändern: im Level `ZombiePopulation_Hall` anklicken, Details -> Population und Distance.

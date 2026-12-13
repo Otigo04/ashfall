@@ -79,3 +79,4 @@ Assets were authored in ForgottenIsland by Orhan with Claude (Blender MCP, gener
 - **Run from Git Bash:** `/Game/...` arguments get mangled; use PowerShell `Start-Process`.
 - M3 cleanup (2026-12-10): the alpha interaction component, inventory widget, prompt widget and the `-AshfallTestInventory` self-test were deleted; `-AshfallTest{AI,Combat,Hands,Hunt,Life,Motion}` remain. `UAshfallLootComponent` stays until M4 (alpha enemies use it).
 - M4f (2026-12-12): `AAshfallTrainingDummy` (replicated, server-side attack) is the test enemy for M4; the alpha `AAshfallShootingTarget`, `UAshfallWeaponComponent` and the alpha enemies stay until M5 replaces them with zombies.
+- M5 (2026-12-14): zombies (`Source/Ashfall/Zombie`) replace the alpha enemies; `L_Test_Warehouse` has no Raider or Marksman any more. `Source/Ashfall/AI` and `Survivors/Bandit` stay until M8 (human NPCs); the zombie body parts are copied from `DA_Enemy_Raider`.

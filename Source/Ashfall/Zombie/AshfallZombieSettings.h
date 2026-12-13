@@ -25,11 +25,11 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Sleep", meta = (ClampMin = "0"))
 	float WakeDistanceCm = 6000.f;
 
-	/** Seconds between two looks at sleep distances and spawners. */
+	/** Seconds between two looks at sleep distances and planned zombies. */
 	UPROPERTY(Config, EditAnywhere, Category = "Sleep", meta = (ClampMin = "0.1"))
 	float UpdateIntervalSeconds = 0.5f;
 
-	/** Spawners stop while this many zombies are alive in the world. */
+	/** Planned zombies wait while this many are alive in the world. */
 	UPROPERTY(Config, EditAnywhere, Category = "Spawning", meta = (ClampMin = "0"))
 	int32 MaxAliveZombies = 60;
 };

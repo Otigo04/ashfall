@@ -1,6 +1,6 @@
 # M5 – Zombie-KI
 
-> **Status:** M5a-M5c von Orhan abgenommen (2026-12-13); M5d gebaut und von Claude geprüft (2026-12-14), Abnahme steht aus; M5e offen · **Größe:** L · **Hängt ab von:** M4 (Lärm-API, Gesundheit, Nahkampf, Stagger-Interface, Test-Gegner; 3–4-Spieler-Test steht noch aus)
+> **Status:** M5a-M5c von Orhan abgenommen (2026-12-13); M5d (Zombie-Bevölkerung, Schlafen) und M5e gebaut und von Claude geprüft (2026-12-14), Abnahme und 3–4-Spieler-Test stehen aus · **Größe:** L · **Hängt ab von:** M4 (Lärm-API, Gesundheit, Nahkampf, Stagger-Interface, Test-Gegner)
 > **Quelle:** `docs/ROADMAP.md` (M5), `CLAUDE.md` Abschnitt 4 und 5.4, `docs/LORE_AND_GDD.md` Abschnitt 5 (Infizierte).
 > Mit Orhan wird Deutsch gesprochen; Code, Bezeichner, Kommentare und Commit-Messages sind Englisch.
 
@@ -27,7 +27,7 @@ Passt zu den Säulen: *Sensory Tension* (Lärm ist Spielmechanik), *Risk-Reward*
 | `UAshfallZombieDefinition` (DataAsset `DA_Zombie_*`) | alle Werte: Gesundheit, Geh-/Jagd-/Sprint-Tempo, Sichtweite und -winkel, Hörempfindlichkeit, Angriffsreichweite, Schaden, Angriffspause, Wind-up, Stagger-Widerstand, Aufgabe-Zeit (Verlust der Spur) |
 | `AAshfallZombieCharacter` (`ACharacter`) | Körper: Health (Team 1), Ragdoll, Blut, repliziert Bewegung und `EAshfallZombieState`; implementiert `IAshfallStaggerInterface`; Treffer-Kapsel wie beim Dummy |
 | `AAshfallZombieController` (`AAIController`) | nur Server: `UAIPerceptionComponent` (Sicht + Gehör), Zustandsmaschine, Navigation |
-| `AAshfallZombieSpawner` (später M5d) | Platzierte Spawn-Punkte mit Sleep/Wake nach Spielerabstand; kein globaler Director in M5 |
+| `AAshfallZombiePopulation` (M5d) | die Zombies eines Gebiets, pro Partie einmal ausgewürfelt; kein Nachschub; kein globaler Director in M5 |
 
 Alle Zahlen kommen aus dem Data Asset (CLAUDE.md 8.4), keine Magic Numbers im Code.
 
@@ -65,15 +65,20 @@ Regeln:
   - **Behobener Fehler (von Orhan gemeldet):** Beim Host hatten Zombies keine Laufanimation. Ursache: `ABP_Unarmed` braucht Beschleunigung, KI-Pfadbewegung setzt auf dem Server keine; Clients leiten sie aus der Geschwindigkeit ab. Die neue AnimInstance liest die Geschwindigkeit.
   - **Debug:** `Ashfall.DebugZombieStagger <Sekunden> [Verzögerung]`, `Ashfall.DebugZombiePlace <Index> <X> <Y> <Yaw> [Verzögerung]`, `Ashfall.DebugShots <Verzögerung> <Anzahl> <Abstand> <Pfad>` (Screenshots ohne Eingabe, mit `-RenderOffscreen`), `Ashfall.DebugZombieAI 1` loggt jetzt Zustandswechsel.
   - **Geprüft:** Angriff, Downed, Zielwechsel, Tod/Game Over, Stagger-Abbruch und Immunität, Gruppen-Alarm, Animation auf Host und Client. **Nicht geprüft:** Ausweichen durch Zurückgehen/Seitschritt, Brecheisen und Kugeln per Maus, Search/Aufgeben, Wand dazwischen, 3–4 Spieler.
-- [x] **M5d – Spawner und Sleep/Wake (gebaut und von Claude geprüft 2026-12-14).**
-  - **Spawner** `AAshfallZombieSpawner` (nur Server): `Spawns` (Art + Gewicht), `Count` 4, `SpawnRadiusCm` 500, `ActivationDistanceCm` 3000, `MinPlayerDistanceCm` 1200, `bOnlyOutOfSight` (niemand darf sie auftauchen sehen), `RespawnSeconds` (0 = einmal leer, bleibt leer), `MaxPerUpdate` 2.
+- [x] **M5d – Zombie-Bevölkerung und Sleep/Wake (gebaut und von Claude geprüft 2026-12-14).**
+  - **Vorgabe (Orhan, 2026-12-14):** wie in Project Zomboid. Zufällig, weit weg, außer Sicht, dort, wo noch niemand war. Keine Wellen: Wer durch ist, kann in Ruhe looten. Ersetzt den ersten Entwurf mit Spawn-Punkt (`AAshfallZombieSpawner`, entfernt).
+  - **Bevölkerung** `AAshfallZombiePopulation` (ein Actor je Gebiet, nur Server): würfelt beim Start einmal `MinZombies`..`MaxZombies`, stellt sie allein oder in Gruppen (`MaxGroupSize` 3) auf zufällige, zu Fuß erreichbare Navmesh-Punkte im Gebiet, mindestens `MinPlayerDistanceCm` (2500) von Spielern und PlayerStarts, bevorzugt außer Sicht. Bis ein Spieler auf `MaterializeDistanceCm` (12000) herankommt, ist ein Zombie nur ein geplanter Ort. Später entstehende erscheinen nur ungesehen (Augen **und** Kamera, unabhängig von der Blickrichtung). Kein Nachschub; war ein Spieler vorher am geplanten Ort, bleibt er leer.
   - **Schlafen:** `UAshfallZombieSubsystem` (ein Timer, 0,5 s) legt Zombies schlafen, die weiter als `SleepDistanceCm` (7000) von allen Spielern weg sind und nichts vorhaben (Idle/Wander), und weckt sie ab `WakeDistanceCm` (6000). Schlafend: keine KI, kein Gehör, keine Bewegung/Animation, Netz-Dormancy. Schaden weckt sie. Tote Spieler zählen nicht, Downed zählen.
-  - **Einstellungen:** Project Settings -> Game -> Ashfall Zombies (`SleepDistanceCm`, `WakeDistanceCm`, `UpdateIntervalSeconds`, `MaxAliveZombies` 60).
-  - **Level:** `Tools/Scripts/Make-ZombieSpawners.py` stellt `ZombieSpawner_Back` (4 Zombies, Auslösung 25 m) hinten in `L_Test_Warehouse`.
-  - **Debug:** `Ashfall.DebugZombieStats`, `Ashfall.DebugZombieSleepDistance <Schlaf> <Weck>`, `Ashfall.DebugSpawnZombies <Anzahl> [Abstand]`, `Ashfall.DebugPlayerPlace <X> <Y> [Spieler]`, `Ashfall.DebugInvulnerable`, `Ashfall.DebugAfter <Sekunden> <Befehl>`.
+  - **Einstellungen:** Gebiet im Level (Details: Population, Distance); Project Settings -> Game -> Ashfall Zombies (`SleepDistanceCm`, `WakeDistanceCm`, `UpdateIntervalSeconds`, `MaxAliveZombies` 60).
+  - **Level:** `Tools/Scripts/Make-ZombiePopulation.py` stellt `ZombiePopulation_Hall` (6–12 Zombies) über die ganze Halle von `L_Test_Warehouse` und entfernt die festen Test-Zombies.
+  - **Debug:** `Ashfall.DebugZombieStats` (mit Positionen und Zahl der geplanten), `Ashfall.DebugZombieSleepDistance <Schlaf> <Weck>`, `Ashfall.DebugSpawnZombies <Anzahl> [Abstand]`, `Ashfall.DebugPlayerPlace <X> <Y> [Spieler]`, `Ashfall.DebugInvulnerable`, `Ashfall.DebugAfter <Sekunden> <Befehl>`.
   - **Lasttest (4 Spieler, 30 wache Zombies, Host rendert 1080p, 3 Clients ohne Grafik auf demselben PC):** Frame 10,8 ms (p95 11,7), Game Thread 7,5 ms (p95 9,4); mit 3 ruhenden Zombies 8,1 / 2,5 ms. Keine Optimierung nötig. Die drei Ausreißer im Profil waren die Test-Screenshots.
-  - **Geprüft:** Schlafen/Aufwachen, Schaden und Tod im Schlaf (auf dem Client sichtbar), Spawner-Auslösung, keine Fehler. **Nicht geprüft:** Nachschub (`RespawnSeconds` > 0), Sicht-Regel mit mehreren Verstecken, World-Partition-Zellen (Testlevel ist eine Halle).
-- [ ] **M5e – Aufräumen und Doku.** Testprotokoll, Milestone-Status, Roadmap, `FORGOTTENISLAND_IMPORT.md`; Alpha-Gegner (Raider/Marksman) im Dev-Level entscheiden (bleiben bis M8 oder raus).
+  - **Geprüft:** drei Partien mit verschiedener Anzahl und Orten (nächster Zombie 28 m vom Start), vom Start aus keiner zu sehen, nachträgliches Erscheinen ungesehen (in der Testkopie mit kleinen Distanzen), Schlafen/Aufwachen, Schaden und Tod im Schlaf (auf dem Client sichtbar). **Nicht geprüft:** große Gebiete, mehrere Gebiete, World-Partition-Zellen.
+- [x] **M5e – Aufräumen und Doku (2026-12-14).** Testprotokoll, Status, Roadmap und `FORGOTTENISLAND_IMPORT.md` nachgezogen. Raider/Marksman: im Testlevel `L_Test_Warehouse` steht keiner; Code und Assets bleiben bis M8 (Menschen-NPCs; die Zombie-Körperteile stammen aus `DA_Enemy_Raider`).
+
+### Später (nicht M5)
+- **Mehr Tiefe bei Zombie-KI und Animation** (Orhan, 2026-12-14: eigener Schritt).
+- **Große Karte:** Weit entfernte Zombies wieder zu geplanten Orten zurückstufen, sonst belegen die ersten `MaxAliveZombies` das Budget. Ein Gebiet je Ort/Viertel.
 
 ## 5. Editor-Verdrahtung (Entwurf)
 
@@ -83,7 +88,7 @@ Regeln:
 | `BP_Zombie_Shambler` | Blueprint-Kind von `AAshfallZombieCharacter`, setzt Definition und Mesh |
 | Controller-Klasse | im Character-Konstruktor gesetzt (`AIControllerClass`), kein Editor-Schritt |
 | Navmesh | `NavMeshBoundsVolume` im Test-Level (existiert im Warehouse) |
-| Spawn | `AAshfallZombieSpawner` im Level (M5d) |
+| Zombies im Level | ein `AAshfallZombiePopulation` je Gebiet (M5d) |
 
 ## 6. PIE-Abnahme (Entwurf für Orhan, 2 Spieler, Listen-Server)
 

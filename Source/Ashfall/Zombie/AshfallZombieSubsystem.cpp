@@ -1,7 +1,7 @@
 #include "Zombie/AshfallZombieSubsystem.h"
 #include "Zombie/AshfallZombieCharacter.h"
 #include "Zombie/AshfallZombieSettings.h"
-#include "Zombie/AshfallZombieSpawner.h"
+#include "Zombie/AshfallZombiePopulation.h"
 
 #include "Combat/AshfallHealthComponent.h"
 #include "Core/AshfallLog.h"
@@ -52,6 +52,16 @@ int32 UAshfallZombieSubsystem::CountAlive() const
 	return Count;
 }
 
+int32 UAshfallZombieSubsystem::CountPlanned() const
+{
+	int32 Count = 0;
+	for (const TWeakObjectPtr<AAshfallZombiePopulation>& Population : Populations)
+	{
+		Count += Population.IsValid() ? Population->NumPlanned() : 0;
+	}
+	return Count;
+}
+
 void UAshfallZombieSubsystem::Update()
 {
 	const TArray<APawn*> Players = PlayerBodies(GetWorld());
@@ -83,11 +93,11 @@ void UAshfallZombieSubsystem::Update()
 		}
 	}
 
-	for (const TWeakObjectPtr<AAshfallZombieSpawner>& Spawner : Spawners)
+	for (const TWeakObjectPtr<AAshfallZombiePopulation>& Population : Populations)
 	{
-		if (Spawner.IsValid())
+		if (Population.IsValid())
 		{
-			Spawner->ServerUpdate(*this, Players);
+			Population->ServerUpdate(*this, Players);
 		}
 	}
 }
@@ -115,14 +125,21 @@ static FAutoConsoleCommandWithWorld CmdDebugZombieStats(
 			else if (Zombie->IsAsleep()) { ++Asleep; }
 			else { ++Awake; }
 		}
-		UE_LOG(LogAshfall, Display, TEXT("ZombieStats: awake %d, asleep %d, dead %d"), Awake, Asleep, Dead);
+		UE_LOG(LogAshfall, Display, TEXT("ZombieStats: awake %d, asleep %d, dead %d, planned %d"), Awake, Asleep, Dead, Subsystem->CountPlanned());
+		for (const TWeakObjectPtr<AAshfallZombieCharacter>& Zombie : Subsystem->GetZombies())
+		{
+			if (Zombie.IsValid())
+			{
+				UE_LOG(LogAshfall, Display, TEXT("ZombieStats: zombie at %s"), *Zombie->GetActorLocation().ToString());
+			}
+		}
 		for (const APawn* Player : UAshfallZombieSubsystem::PlayerBodies(World))
 		{
 			UE_LOG(LogAshfall, Display, TEXT("ZombieStats: player at %s"), *Player->GetActorLocation().ToString());
 		}
 	}));
 
-// moves a player, so a test can walk up to a spawner without input
+// moves a player, so a test can walk somewhere without input
 static FAutoConsoleCommandWithWorldAndArgs CmdDebugPlayerPlace(
 	TEXT("Ashfall.DebugPlayerPlace"), TEXT("Ashfall.DebugPlayerPlace <X> <Y> [PlayerIndex]: move a player (server only)."),
 	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
