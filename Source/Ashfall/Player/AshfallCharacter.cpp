@@ -1,4 +1,5 @@
 #include "Player/AshfallCharacter.h"
+#include "Building/AshfallBuildingComponent.h"
 
 #include "Camera/PlayerCameraManager.h"
 #include "Components/CapsuleComponent.h"
@@ -53,6 +54,7 @@ AAshfallCharacter::AAshfallCharacter(const FObjectInitializer& ObjectInitializer
 	Health->bUsesFriendlyFireRules = true;   // team mates hurt each other for a share of the damage
 	Firearm = CreateDefaultSubobject<UAshfallFirearmComponent>(TEXT("Firearm"));
 	Melee = CreateDefaultSubobject<UAshfallMeleeComponent>(TEXT("Melee"));
+	Building = CreateDefaultSubobject<UAshfallBuildingComponent>(TEXT("Building"));
 	Downed = CreateDefaultSubobject<UAshfallDownedComponent>(TEXT("Downed"));
 	SurvivalStats = CreateDefaultSubobject<UAshfallSurvivalStatsComponent>(TEXT("SurvivalStats"));
 	Inventory = CreateDefaultSubobject<UAshfallInventoryComponent>(TEXT("Inventory"));

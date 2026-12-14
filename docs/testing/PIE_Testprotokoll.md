@@ -218,3 +218,21 @@ Setup: `L_Test_Warehouse`, 2 Spieler (Listen-Server). Konsole (`^`) immer im Hos
 | 9 | Logs durchsuchen | kein `Accessed None`, keine `LogAshfall`-Warnungen | |
 
 Anzahl und Abstände ändern: im Level `ZombiePopulation_Hall` anklicken, Details -> Population und Distance.
+
+## M6a Bauen: Holzzaun (für Orhan, 2026-12-14)
+
+Setup: `L_Test_Warehouse`, 2 Spieler (Listen-Server). Ein paar Meter vor dem Start liegen rechts Hammer, Bretter und Nägel am Boden.
+
+| # | Testschritt | Erwartet | Ergebnis |
+|---|---|---|---|
+| 1 | Ohne Hammer `B` drücken | Vorschau rot, "You need a hammer" | |
+| 2 | Hammer, alle Bretter und Nägel mit `E` aufheben, `B` drücken | durchsichtiger Zaun folgt dem Blick, unten Name und Material | |
+| 3 | Linke Maustaste auf freiem Boden | Zaun steht, Bretter −3, Nägel −1; Spieler 2 sieht ihn auch | |
+| 4 | Vorschau neben das Ende des Zauns halten | sie rastet bündig ein, grün | |
+| 5 | `R` drücken, über Eck setzen | dreht in 15°-Schritten, Ecke passt | |
+| 6 | Vorschau in eine Kiste, einen Spieler oder einen Zaun halten | rot, "Something is in the way", nichts wird gebaut | |
+| 7 | Gegen den Zaun laufen und darauf schießen | Figur kommt nicht durch | |
+| 8 | Bauen, bis das Material leer ist | "Not enough material" | |
+| 9 | Spieler 2 hebt selbst Material auf und baut | klappt genauso, Spieler 1 sieht es | |
+| 10 | `B` oder rechte Maustaste, dann mit `1` die Waffe ziehen | Baumodus aus, Waffe normal | |
+| 11 | Logs durchsuchen | kein `Accessed None`, keine `LogAshfall`-Warnungen | |

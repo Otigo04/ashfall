@@ -1,5 +1,5 @@
 // Test helpers that need no keyboard or visible window (start the game with -RenderOffscreen or -nullrhi and -ExecCmds):
-//   Ashfall.DebugShots <DelaySeconds> <Count> <IntervalSeconds> <PathPrefix>   timed screenshots
+//   Ashfall.DebugShots <DelaySeconds> <Count> <IntervalSeconds> <PathPrefix> [ui]   timed screenshots
 //   Ashfall.DebugAfter <DelaySeconds> <Command ...>                            any console command, later
 // Both use the core ticker, so they also survive a client's travel to the host.
 #if !UE_BUILD_SHIPPING
@@ -11,7 +11,7 @@
 #include "UnrealClient.h"
 
 static FAutoConsoleCommand CmdDebugShots(
-	TEXT("Ashfall.DebugShots"), TEXT("Ashfall.DebugShots <DelaySeconds> <Count> <IntervalSeconds> <PathPrefix>: timed screenshots."),
+	TEXT("Ashfall.DebugShots"), TEXT("Ashfall.DebugShots <DelaySeconds> <Count> <IntervalSeconds> <PathPrefix> [ui]: timed screenshots, with 'ui' including the widgets."),
 	FConsoleCommandWithArgsDelegate::CreateLambda([](const TArray<FString>& Args)
 	{
 		if (Args.Num() < 4)
@@ -22,11 +22,12 @@ static FAutoConsoleCommand CmdDebugShots(
 		const int32 Count = FCString::Atoi(*Args[1]);
 		const float Interval = FCString::Atof(*Args[2]);
 		const FString Prefix = Args[3];
+		const bool bShowUI = Args.Num() > 4 && Args[4] == TEXT("ui");
 		for (int32 Index = 0; Index < Count; ++Index)
 		{
-			FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Prefix, Index](float)
+			FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Prefix, Index, bShowUI](float)
 			{
-				FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("%s_%02d.png"), *Prefix, Index), false, false);
+				FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("%s_%02d.png"), *Prefix, Index), bShowUI, false);
 				return false;   // once
 			}), Delay + Interval * Index);
 		}

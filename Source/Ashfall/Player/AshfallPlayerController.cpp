@@ -1,4 +1,5 @@
 #include "Player/AshfallPlayerController.h"
+#include "Building/AshfallBuildingComponent.h"
 
 #include "Blueprint/UserWidget.h"
 #include "Core/AshfallGameState.h"
@@ -236,10 +237,55 @@ void AAshfallPlayerController::SetupInputComponent()
 	BindKeyTo(EKeys::One, IE_Pressed, &AAshfallPlayerController::OnWieldPistol);
 	BindKeyTo(EKeys::Two, IE_Pressed, &AAshfallPlayerController::OnWieldBack);
 	BindKeyTo(EKeys::H, IE_Pressed, &AAshfallPlayerController::OnHolster);
+	// building: B on/off; while on, left mouse places, right mouse leaves, R rotates, Q picks the next piece
+	BindKeyTo(EKeys::B, IE_Pressed, &AAshfallPlayerController::OnBuildPressed);
+	BindKeyTo(EKeys::Q, IE_Pressed, &AAshfallPlayerController::OnNextPiece);
 	BindKeyTo(EKeys::Enter, IE_Pressed, &AAshfallPlayerController::OnRestartPressed);
 #if !UE_BUILD_SHIPPING
 	BindKeyTo(EKeys::F3, IE_Pressed, &AAshfallPlayerController::ToggleDebugOverlay);
 #endif
+}
+
+UAshfallBuildingComponent* AAshfallPlayerController::GetBuilding() const
+{
+	const AAshfallCharacter* Body = GetAshfallCharacter();
+	return Body ? Body->FindComponentByClass<UAshfallBuildingComponent>() : nullptr;
+}
+
+UAshfallBuildingComponent* AAshfallPlayerController::GetActiveBuilding() const
+{
+	UAshfallBuildingComponent* Building = GetBuilding();
+	return Building && Building->IsBuilding() ? Building : nullptr;
+}
+
+void AAshfallPlayerController::StopBuilding()
+{
+	if (UAshfallBuildingComponent* Building = GetBuilding())
+	{
+		Building->StopBuildMode();
+	}
+}
+
+void AAshfallPlayerController::OnBuildPressed()
+{
+	UAshfallBuildingComponent* Building = GetBuilding();
+	if (!Building || InventoryScreen)
+	{
+		return;
+	}
+	if (UAshfallFirearmComponent* Firearm = GetFirearm(); Firearm && !Building->IsBuilding())
+	{
+		Firearm->Holster();   // hands are for the hammer now
+	}
+	Building->ToggleBuildMode();
+}
+
+void AAshfallPlayerController::OnNextPiece()
+{
+	if (UAshfallBuildingComponent* Building = GetActiveBuilding())
+	{
+		Building->NextPiece();
+	}
 }
 
 UAshfallFirearmComponent* AAshfallPlayerController::GetFirearm() const
@@ -252,6 +298,11 @@ void AAshfallPlayerController::OnFirePressed()
 {
 	if (InventoryScreen)
 	{
+		return;
+	}
+	if (UAshfallBuildingComponent* Building = GetActiveBuilding())
+	{
+		Building->RequestPlace();
 		return;
 	}
 	if (UAshfallFirearmComponent* Firearm = GetFirearm(); Firearm && Firearm->IsWielding())
@@ -277,6 +328,11 @@ void AAshfallPlayerController::OnFireReleased()
 
 void AAshfallPlayerController::OnAimPressed()
 {
+	if (GetActiveBuilding())
+	{
+		StopBuilding();
+		return;
+	}
 	if (UAshfallFirearmComponent* Firearm = GetFirearm(); Firearm && !InventoryScreen)
 	{
 		Firearm->SetAimHeld(true);
@@ -293,6 +349,11 @@ void AAshfallPlayerController::OnAimReleased()
 
 void AAshfallPlayerController::OnReloadPressed()
 {
+	if (UAshfallBuildingComponent* Building = GetActiveBuilding(); Building && !InventoryScreen)
+	{
+		Building->Rotate();
+		return;
+	}
 	if (UAshfallFirearmComponent* Firearm = GetFirearm(); Firearm && !InventoryScreen)
 	{
 		Firearm->RequestReload();
@@ -301,6 +362,7 @@ void AAshfallPlayerController::OnReloadPressed()
 
 void AAshfallPlayerController::OnWieldPistol()
 {
+	StopBuilding();
 	if (UAshfallFirearmComponent* Firearm = GetFirearm(); Firearm && !InventoryScreen)
 	{
 		Firearm->ToggleWield(EAshfallEquipSlot::Pistol);
@@ -309,6 +371,7 @@ void AAshfallPlayerController::OnWieldPistol()
 
 void AAshfallPlayerController::OnWieldBack()
 {
+	StopBuilding();
 	if (UAshfallFirearmComponent* Firearm = GetFirearm(); Firearm && !InventoryScreen)
 	{
 		Firearm->ToggleWield(EAshfallEquipSlot::Back);
@@ -355,6 +418,7 @@ UAshfallInventoryScreen* AAshfallPlayerController::OpenInventoryScreen()
 	{
 		return nullptr;
 	}
+	StopBuilding();
 	InventoryScreen->Inventory = Bag;
 	InventoryScreen->AddToViewport(30);
 	// the mouse works the screen; the character stands still meanwhile

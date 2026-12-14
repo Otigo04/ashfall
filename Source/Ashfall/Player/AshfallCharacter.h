@@ -14,6 +14,7 @@ class UAshfallDownedComponent;
 class UAshfallInventoryComponent;
 class UAshfallSurvivalStatsComponent;
 class UAshfallShoulderViewComponent;
+class UAshfallBuildingComponent;
 class USpotLightComponent;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FAshfallOnFocusedInteractableChanged, AActor*, NewFocus);
@@ -108,6 +109,10 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<UAshfallSurvivalStatsComponent> SurvivalStats;
+
+	/** Build mode and placing; server authoritative. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
+	TObjectPtr<UAshfallBuildingComponent> Building;
 
 	/** What the player carries. Server owned, replicated to this player only. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")

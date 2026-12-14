@@ -13,6 +13,7 @@ class UAshfallInventoryScreen;
 class UAshfallAimPromptWidget;
 class UAshfallCombatHudWidget;
 class UAshfallFirearmComponent;
+class UAshfallBuildingComponent;
 struct FInputActionValue;
 
 /**
@@ -155,6 +156,15 @@ private:
 	void OnWieldPistol();
 	void OnWieldBack();
 	void OnHolster();
+	/** B: build mode on or off. While it is on, the mouse buttons and R belong to building. */
+	void OnBuildPressed();
+	/** Q in build mode: the next piece. */
+	void OnNextPiece();
+	/** Building component of the local character, or null. */
+	UAshfallBuildingComponent* GetBuilding() const;
+	/** The building component if build mode is on, else null. */
+	UAshfallBuildingComponent* GetActiveBuilding() const;
+	void StopBuilding();
 
 	AAshfallCharacter* GetAshfallCharacter() const;
 
