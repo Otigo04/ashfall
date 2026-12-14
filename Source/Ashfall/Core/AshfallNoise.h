@@ -41,6 +41,7 @@ namespace AshfallNoise
 	ASHFALL_API FGameplayTag Melee();
 	ASHFALL_API FGameplayTag FootstepSprint();
 	ASHFALL_API FGameplayTag ItemDrop();
+	ASHFALL_API FGameplayTag Hammer();
 
 	/**
 	 * Server only (does nothing on a client): something made a noise at Location. Looks Kind up in the noise profile

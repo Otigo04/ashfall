@@ -20,6 +20,7 @@ ENTRIES = [
     ("Noise.Melee", 500, 1.0),
     ("Noise.Footstep.Sprint", 900, 1.0),
     ("Noise.Item.Drop", 300, 1.0),
+    ("Noise.Hammer", 1500, 1.0),            # boarding up: carries farther than a swing, nails are loud
 ]
 
 # weapon definition -> noise tag

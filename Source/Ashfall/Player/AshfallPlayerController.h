@@ -14,6 +14,7 @@ class UAshfallAimPromptWidget;
 class UAshfallCombatHudWidget;
 class UAshfallFirearmComponent;
 class UAshfallBuildingComponent;
+class AAshfallBarricadeSlot;
 struct FInputActionValue;
 
 /**
@@ -42,6 +43,10 @@ public:
 	/** Server RPC: the player let go of the key (or looked away). */
 	UFUNCTION(Server, Reliable)
 	void Server_EndRevive(AAshfallCharacter* Target);
+
+	/** Server RPC: the player presses the tear down key on a boarded up opening. The server checks everything again. */
+	UFUNCTION(Server, Reliable)
+	void Server_TearDownBarricade(AAshfallBarricadeSlot* Slot);
 
 	/** Tab. Opens the inventory screen (local player only) or closes it. */
 	void ToggleInventory();
@@ -160,6 +165,8 @@ private:
 	void OnBuildPressed();
 	/** Q in build mode: the next piece. */
 	void OnNextPiece();
+	/** G: takes one layer of boards off the opening in focus. */
+	void OnTearDownPressed();
 	/** Building component of the local character, or null. */
 	UAshfallBuildingComponent* GetBuilding() const;
 	/** The building component if build mode is on, else null. */

@@ -1,0 +1,114 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "Player/AshfallInteractable.h"
+#include "AshfallBarricadeSlot.generated.h"
+
+class UAshfallBarricadeDefinition;
+class UBoxComponent;
+class UStaticMeshComponent;
+
+/** What is being done to a barricade right now. */
+UENUM()
+enum class EAshfallBarricadeWork : uint8
+{
+	None,
+	BoardingUp,
+	TearingDown,
+};
+
+/**
+ * A door or window opening that can be boarded up, placed by hand in a level. It holds up to MaxLayers layers of boards.
+ *
+ * Authority: the server runs the work. A player starts it (E boards up, G tears down); the server checks tool, material,
+ * distance and life, lets the time run, makes hammer noise, and at the end takes the material (or gives part of it back)
+ * and changes LayerCount. The work stops if the worker walks off, is hurt down or presses E again. One worker at a time.
+ *
+ * Replication: LayerCount with OnRep shows the layers, also to late joiners. Work state (kind, worker, end time) is only
+ * for the prompt. The actor is net dormant except while something changes.
+ */
+UCLASS()
+class ASHFALL_API AAshfallBarricadeSlot : public AActor, public IAshfallInteractable
+{
+	GENERATED_BODY()
+
+public:
+	/** One mesh component per layer; the definition may use fewer. */
+	static constexpr int32 MaxLayers = 3;
+
+	AAshfallBarricadeSlot();
+
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+	virtual void OnConstruction(const FTransform& Transform) override;
+
+	const UAshfallBarricadeDefinition* GetDefinition() const { return Definition; }
+	int32 GetLayerCount() const { return LayerCount; }
+	/** Layers this opening can hold: the definition's number of meshes, at most MaxLayers. */
+	int32 GetMaxLayers() const;
+	EAshfallBarricadeWork GetWorkKind() const { return WorkKind; }
+
+	/** Server: the player takes one layer down (the G key). Refused with a notice if it cannot be done. */
+	void TearDown(APawn* Worker);
+
+	/** Server: stops the work, if any. */
+	void CancelWork(const FText& Reason);
+
+	// IAshfallInteractable
+	virtual FText GetInteractionPrompt_Implementation() const override;
+	virtual bool CanInteract_Implementation(const APawn* Interactor) const override;
+	virtual void Interact_Implementation(APawn* Interactor) override;
+	virtual FGameplayTag GetInteractionTag_Implementation() const override;
+
+	/** Debug: sets the layers without cost or time (server only). */
+	void DebugSetLayers(int32 NewCount);
+
+protected:
+	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+
+private:
+	UPROPERTY(VisibleAnywhere, Category = "Components") TObjectPtr<USceneComponent> Root;
+	/** Only answers the interact trace, so that an open opening can be aimed at. */
+	UPROPERTY(VisibleAnywhere, Category = "Components") TObjectPtr<UBoxComponent> AimBox;
+	UPROPERTY(VisibleAnywhere, Category = "Components") TArray<TObjectPtr<UStaticMeshComponent>> Boards;
+
+	/** How this opening is boarded up. Set it on the instance in the level. */
+	UPROPERTY(EditAnywhere, Category = "Barricade") TObjectPtr<UAshfallBarricadeDefinition> Definition;
+
+	/** Width and height of the opening (cm); the slot origin is the middle of its underside. Sizes the aim box. */
+	UPROPERTY(EditAnywhere, Category = "Barricade", meta = (ClampMin = "10")) FVector2D OpeningSizeCm = FVector2D(100.0, 210.0);
+
+	/** How far the aim box reaches to each side of the opening plane (cm). */
+	UPROPERTY(EditAnywhere, Category = "Barricade", meta = (ClampMin = "5")) float AimDepthCm = 40.f;
+
+	UPROPERTY(EditAnywhere, ReplicatedUsing = OnRep_LayerCount, Category = "Barricade", meta = (ClampMin = "0", ClampMax = "3"))
+	int32 LayerCount = 0;
+
+	UPROPERTY(Replicated) EAshfallBarricadeWork WorkKind = EAshfallBarricadeWork::None;
+	UPROPERTY(Replicated) TObjectPtr<APawn> Worker;
+	/** GameState server time at which the work is done, and how long it takes in all (for the percentage). */
+	UPROPERTY(Replicated) double WorkEndsAt = 0.0;
+	UPROPERTY(Replicated) float WorkSeconds = 0.f;
+
+	UFUNCTION() void OnRep_LayerCount();
+
+	// server only
+	FTimerHandle WorkTimer;
+	FVector WorkStartLocation = FVector::ZeroVector;
+	double NextBlowAt = 0.0;
+
+	void ApplyDefinition();
+	void ShowLayers();
+	void SetLayerCount(int32 NewCount);
+	/** Why Worker cannot start Kind now, or empty if it can. */
+	FText RefuseReason(const APawn* Who, EAshfallBarricadeWork Kind) const;
+	void BeginWork(APawn* Who, EAshfallBarricadeWork Kind);
+	void CheckWork();
+	void FinishWork();
+	void ClearWork();
+	double ServerNow() const;
+	float WorkProgress() const;
+	/** The pawn of the first local player on this machine, for prompts only. */
+	const APawn* LocalViewer() const;
+};

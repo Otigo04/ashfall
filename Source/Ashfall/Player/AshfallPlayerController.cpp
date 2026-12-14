@@ -1,5 +1,6 @@
 #include "Player/AshfallPlayerController.h"
 #include "Building/AshfallBuildingComponent.h"
+#include "Building/AshfallBarricadeSlot.h"
 
 #include "Blueprint/UserWidget.h"
 #include "Core/AshfallGameState.h"
@@ -240,6 +241,8 @@ void AAshfallPlayerController::SetupInputComponent()
 	// building: B on/off; while on, left mouse places, right mouse leaves, R rotates, Q picks the next piece
 	BindKeyTo(EKeys::B, IE_Pressed, &AAshfallPlayerController::OnBuildPressed);
 	BindKeyTo(EKeys::Q, IE_Pressed, &AAshfallPlayerController::OnNextPiece);
+	// boarding up: E (interact) boards up the opening in focus, G takes a layer off (X and V belong to the shoulder view)
+	BindKeyTo(EKeys::G, IE_Pressed, &AAshfallPlayerController::OnTearDownPressed);
 	BindKeyTo(EKeys::Enter, IE_Pressed, &AAshfallPlayerController::OnRestartPressed);
 #if !UE_BUILD_SHIPPING
 	BindKeyTo(EKeys::F3, IE_Pressed, &AAshfallPlayerController::ToggleDebugOverlay);
@@ -597,6 +600,35 @@ void AAshfallPlayerController::OnRestartPressed()
 			Mode->RestartRun();
 		}
 	}
+}
+
+void AAshfallPlayerController::OnTearDownPressed()
+{
+	if (IsInventoryOpen()) { return; }
+	const AAshfallCharacter* Body = GetAshfallCharacter();
+	AAshfallBarricadeSlot* Slot = Body ? Cast<AAshfallBarricadeSlot>(Body->GetFocusedInteractable()) : nullptr;
+	if (IsValid(Slot) && !Body->IsDowned())
+	{
+		Server_TearDownBarricade(Slot);
+	}
+}
+
+void AAshfallPlayerController::Server_TearDownBarricade_Implementation(AAshfallBarricadeSlot* Slot)
+{
+	AAshfallCharacter* Body = GetAshfallCharacter();
+	const AAshfallPlayerState* PS = GetPlayerState<AAshfallPlayerState>();
+	if (!Body || !PS || !PS->IsAlive() || !IsValid(Slot))
+	{
+		UE_LOG(LogAshfall, Warning, TEXT("Server_TearDownBarricade rejected: no living pawn or no valid slot."));
+		return;
+	}
+	const float Distance = FVector::Dist(Body->GetActorLocation(), Slot->GetActorLocation());
+	if (Distance > Body->GetInteractionMaxDistance() + InteractionLagToleranceCm)
+	{
+		UE_LOG(LogAshfall, Warning, TEXT("Server_TearDownBarricade rejected: '%s' is %.0f cm from '%s'."), *GetNameSafe(Body), Distance, *Slot->GetName());
+		return;
+	}
+	Slot->TearDown(Body);
 }
 
 void AAshfallPlayerController::OnInteractReleased()
