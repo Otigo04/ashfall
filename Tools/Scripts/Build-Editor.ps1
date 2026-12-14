@@ -1,10 +1,10 @@
 <#
 .SYNOPSIS  Baut AshfallEditor Win64 Development.
-.PARAMETER EnginePath  UE-Root (Standard: F:\UE5\UE_5.8)
+.PARAMETER EnginePath  UE-Root (Standard: F:\UE5\UE_5.9)
 .PARAMETER AllowParallelEditor  Setzt -NoHotReloadFromIDE, noetig wenn ein anderer UE-Editor derselben Engine mit Live Coding offen ist.
 #>
 param(
-  [string]$EnginePath = 'F:\UE5\UE_5.8',
+  [string]$EnginePath = 'F:\UE5\UE_5.9',
   [switch]$AllowParallelEditor
 )
 $Project = Resolve-Path (Join-Path $PSScriptRoot '..\..\Ashfall.uproject')

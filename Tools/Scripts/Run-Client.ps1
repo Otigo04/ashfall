@@ -3,7 +3,7 @@
 .PARAMETER HostAddress  Adresse des Hosts (Standard: 127.0.0.1)
 #>
 param(
-  [string]$EnginePath = 'F:\UE5\UE_5.8',
+  [string]$EnginePath = 'F:\UE5\UE_5.9',
   [string]$HostAddress = '127.0.0.1'
 )
 $Project = Resolve-Path (Join-Path $PSScriptRoot '..\..\Ashfall.uproject')

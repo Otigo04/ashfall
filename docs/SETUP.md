@@ -1,6 +1,6 @@
 # Setup
 
-- Engine: UE 5.8.4 (`F:\UE5\UE_5.8`), Visual Studio 2022 toolchain.
+- Engine: UE 5.9 (`F:\UE5\UE_5.9`), Visual Studio 2022 toolchain.
 - Git LFS required (`git lfs install`).
 - Plugins `ModelContextProtocol`, `EditorToolset`, `AllToolsets` ship with the engine (Experimental) - nothing to commit.
 - Build: `Engine\Build\BatchFiles\Build.bat AshfallEditor Win64 Development -Project=<repo>\Ashfall.uproject -WaitMutex`

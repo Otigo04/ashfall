@@ -1,6 +1,6 @@
 # CLAUDE.md — Ashfall: Project Architecture & Development Guidelines
 
-> **Working title:** Ashfall · **Engine:** Unreal Engine 5.8.4 · **Repo:** https://github.com/Otigo04/ashfall · **Target:** Windows, Steam release
+> **Working title:** Ashfall · **Engine:** Unreal Engine 5.9 · **Repo:** https://github.com/Otigo04/ashfall · **Target:** Windows, Steam release
 
 ## 0. Start Here (Read Before Every Task)
 1. **Where the plan lives:**
@@ -21,7 +21,7 @@
 
 
 ## 1. Project Identity & Core Vision
-- **Engine:** Unreal Engine **5.8.4** (C++ project, primary module `Ashfall`)
+- **Engine:** Unreal Engine **5.9** (C++ project, primary module `Ashfall`)
 - **Platform / Release:** Windows, distributed via Steam
 - **Genre:** Hardcore, slow-paced, atmospheric Open-World Zombie & Survivor Survival
 - **Game Mode:** Singleplayer & **2–4 Player Online Co-op (Listen-Server / Steam P2P)**
@@ -190,7 +190,7 @@ Most meshes are AI-generated. No generated asset enters `Content/` without passi
 ---
 
 ## 9. Tooling & Environment
-- **Engine:** UE 5.8.4 on Windows. Build with the installed engine's UnrealBuildTool / Visual Studio toolchain.
+- **Engine:** UE 5.9 on Windows. Build with the installed engine's UnrealBuildTool / Visual Studio toolchain.
 - **Unreal Editor MCP:** Plugins **ModelContextProtocol** and **AllToolsets** are installed and must be enabled in the project. Use them to create/edit Blueprints, levels, materials, and assets inside the running editor instead of asking Orhan to click through the editor. After C++ changes, use Live Coding or a full rebuild as appropriate. Always state which steps were done via MCP and which still require Orhan.
 - **Blender MCP:** Available for mesh clean-up, scale/pivot fixes, `UCX_` collision creation, LOD generation, and export to glTF/FBX (see the import checklist in Section 6).
 - **meshoptimizer / gltfpack:** `C:\Users\Otigo\Tools\meshoptimizer\bin` — use `-noq`, never `-c`.
