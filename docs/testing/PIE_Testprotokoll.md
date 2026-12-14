@@ -221,6 +221,8 @@ Anzahl und Abstände ändern: im Level `ZombiePopulation_Hall` anklicken, Detail
 
 ## M6a Bauen: Holzzaun (für Orhan, 2026-12-14)
 
+**Abgenommen (Orhan, 2026-12-14): "klappt gut".** Kleinere Fehler und Nacharbeit am Baumodus folgen später.
+
 Setup: `L_Test_Warehouse`, 2 Spieler (Listen-Server). Ein paar Meter vor dem Start liegen rechts Hammer, Bretter und Nägel am Boden.
 
 | # | Testschritt | Erwartet | Ergebnis |

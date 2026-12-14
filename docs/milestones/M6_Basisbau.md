@@ -1,6 +1,6 @@
 # M6 – Basisbau
 
-> **Status:** Plan von Orhan bestätigt (2026-12-14); M6a gebaut und von Claude mit Host + Client geprüft (2026-12-14), Abnahme steht aus · **Größe:** L · **Hängt ab von:** M3 (Inventar, Container), M5 (Zombies)
+> **Status:** Plan von Orhan bestätigt (2026-12-14); M6a von Orhan abgenommen (2026-12-14); als Nächstes M6b · **Größe:** L · **Hängt ab von:** M3 (Inventar, Container), M5 (Zombies)
 > **Quelle:** `docs/ROADMAP.md` (M6), `CLAUDE.md` Abschnitt 4 und 5.5, `docs/LORE_AND_GDD.md` Abschnitt 9.3.
 > Mit Orhan wird Deutsch gesprochen; Code, Bezeichner, Kommentare, Commit-Messages und Texte im Spiel sind Englisch.
 
@@ -37,6 +37,9 @@ Wie in Project Zomboid: erst ein **vorhandenes Haus verrammeln**, dann **frei ba
 - [ ] **M6c – Zombies greifen an.** Bauteile haben Lebenspunkte; versperrt eines den Weg, schlagen Zombies es kaputt.
 - [ ] **M6d – Freies Bauen.** Boden, Wand, Türrahmen, Tür, Dach mit Einrastpunkten; ohne Stütze stürzt es ein.
 - [ ] **M6e – Basis nutzen.** Gemeinsame Lagerkiste, Werkbank als Objekt, Doku, 3–4-Spieler-Test.
+
+### Zurückgestellt (Orhan, 2026-12-14: "wann anders")
+- Nacharbeit am Baumodus und kleinere Fehler. Einzelheiten noch nicht benannt: vor der Arbeit daran bei Orhan erfragen.
 
 ## 5. Grenzen (bewusst)
 
