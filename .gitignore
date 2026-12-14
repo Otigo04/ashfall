@@ -93,3 +93,6 @@ ExternalAssets/Audio_Raw/
 # Python bytecode (Blender tool scripts)
 __pycache__/
 *.pyc
+
+# Machine-local engine overrides (Setup-KimodoAMD.py)
+Config/UserEngine.ini
