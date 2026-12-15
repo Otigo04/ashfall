@@ -21,6 +21,10 @@
 #include "Inventory/AshfallItemDefinition.h"
 #include "Inventory/AshfallContainerComponent.h"
 #include "Inventory/AshfallLootContainer.h"
+#include "Framework/Application/SlateApplication.h"
+#include "Engine/GameViewportClient.h"
+#include "Widgets/SViewport.h"
+#include "Engine/Engine.h"
 #include "UI/AshfallBuildMenu.h"
 #include "UI/AshfallInventoryScreen.h"
 #include "UI/AshfallAimPromptWidget.h"
@@ -933,5 +937,51 @@ static FAutoConsoleCommandWithWorldAndArgs CmdDebugBuildMenu(
 			Controller->OpenBuildMenu();
 		}
 		UE_LOG(LogAshfall, Display, TEXT("DebugBuildMenu: menu %s"), Controller->IsBuildMenuOpen() ? TEXT("open") : TEXT("closed"));
+	}));
+// Ashfall.DebugMenuInput click <X> <Y> | key <KeyName> | state: sends a real Slate mouse click (viewport pixels) or key press to the game window, so
+// menus can be tested the way a player uses them; "state" logs whether the menu is open and what is being built.
+static FAutoConsoleCommandWithWorldAndArgs CmdDebugMenuInput(
+	TEXT("Ashfall.DebugMenuInput"), TEXT("Ashfall.DebugMenuInput click <X> <Y> | key <KeyName> | state"),
+	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+	{
+		AAshfallPlayerController* Controller = Cast<AAshfallPlayerController>(World->GetFirstPlayerController());
+		if (Args.IsEmpty() || !Controller || !GEngine || !GEngine->GameViewport || !FSlateApplication::IsInitialized())
+		{
+			return;
+		}
+		FSlateApplication& Slate = FSlateApplication::Get();
+		if (Args[0] == TEXT("state"))
+		{
+			const UAshfallBuildingComponent* Building = Controller->GetBuildingForDebug();
+			const UAshfallBuildPieceDefinition* Piece = Building ? Building->GetSelected() : nullptr;
+			TSharedPtr<SWidget> Focus = Slate.GetKeyboardFocusedWidget();
+			UE_LOG(LogAshfall, Display, TEXT("DebugMenuInput: menu %s, building %s, piece %s, mouse cursor %s, keyboard focus %s"), Controller->IsBuildMenuOpen() ? TEXT("open") : TEXT("closed"),
+				Building && Building->IsBuilding() ? TEXT("yes") : TEXT("no"), Piece ? *Piece->GetName() : TEXT("-"), Controller->bShowMouseCursor ? TEXT("on") : TEXT("off"),
+				Focus.IsValid() ? *Focus->GetTypeAsString() : TEXT("none"));
+		}
+		else if (Args[0] == TEXT("key") && Args.Num() > 1)
+		{
+			const FKey Key(*Args[1]);
+			const FKeyEvent Down(Key, FModifierKeysState(), 0, false, 0, 0);
+			Slate.ProcessKeyDownEvent(Down);
+			Slate.ProcessKeyUpEvent(Down);
+		}
+		else if (Args[0] == TEXT("click") && Args.Num() > 2)
+		{
+			const TSharedPtr<SViewport> Viewport = GEngine->GameViewport->GetGameViewportWidget();
+			const TSharedPtr<SWindow> Window = GEngine->GameViewport->GetWindow();
+			if (!Viewport.IsValid() || !Window.IsValid())
+			{
+				return;
+			}
+			const FVector2D At = Viewport->GetCachedGeometry().LocalToAbsolute(FVector2D(FCString::Atof(*Args[1]), FCString::Atof(*Args[2])) / Viewport->GetCachedGeometry().Scale);
+			const TSet<FKey> Pressed = { EKeys::LeftMouseButton };
+			FPointerEvent Move(0, At, At, TSet<FKey>(), EKeys::Invalid, 0.f, FModifierKeysState());
+			Slate.ProcessMouseMoveEvent(Move);
+			FPointerEvent Down(0, At, At, Pressed, EKeys::LeftMouseButton, 0.f, FModifierKeysState());
+			Slate.ProcessMouseButtonDownEvent(Window->GetNativeWindow(), Down);
+			FPointerEvent Up(0, At, At, TSet<FKey>(), EKeys::LeftMouseButton, 0.f, FModifierKeysState());
+			Slate.ProcessMouseButtonUpEvent(Up);
+		}
 	}));
 #endif

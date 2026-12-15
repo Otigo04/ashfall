@@ -19,6 +19,8 @@ class ASHFALL_API UAshfallBuildMenu : public UUserWidget
 	GENERATED_BODY()
 
 public:
+	UAshfallBuildMenu(const FObjectInitializer& Initializer);
+
 	TWeakObjectPtr<UAshfallBuildingComponent> Building;
 
 protected:

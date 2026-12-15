@@ -77,6 +77,8 @@ public:
 	void OpenBuildMenu();
 	void CloseBuildMenu();
 	void ChooseBuildPiece(int32 Index);
+	/** For debug commands. */
+	UAshfallBuildingComponent* GetBuildingForDebug() const { return GetBuilding(); }
 
 	/** Server tells the owner a short message ("Bag full"); shown under the crosshair for NoticeSeconds. */
 	UFUNCTION(Client, Reliable)

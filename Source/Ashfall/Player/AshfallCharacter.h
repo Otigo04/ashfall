@@ -54,7 +54,7 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Ashfall|Interaction")
 	AActor* GetFocusedInteractable() const { return FocusedInteractable.Get(); }
 	/** What a player would use who looks from Start along Direction (unit vector): the usable thing closest to that ray that is in reach and in sight. */
-	AActor* FindInteractionTarget(const FVector& Start, const FVector& Direction) const;
+	AActor* FindInteractionTarget(const FVector& Start, const FVector& Direction, TArray<FString>* DebugLog = nullptr) const;
 
 	UFUNCTION(BlueprintPure, Category = "Ashfall|Interaction")
 	float GetInteractionMaxDistance() const { return InteractionMaxDistance; }

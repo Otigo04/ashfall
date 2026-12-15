@@ -386,19 +386,19 @@ void AAshfallCharacter::UpdateInteractionFocus()
 		return;
 	}
 
-	// Aim from the camera along the view, so it matches the crosshair; the reach is measured from the body.
-	SetFocusedInteractable(FindInteractionTarget(PC->PlayerCameraManager->GetCameraLocation(), PC->GetControlRotation().Vector()));
+	// Aim from the camera along what the camera really shows (not the control rotation: camera effects can differ), so it
+	// matches the crosshair in the middle of the screen; the reach is measured from the body.
+	SetFocusedInteractable(FindInteractionTarget(PC->PlayerCameraManager->GetCameraLocation(), PC->PlayerCameraManager->GetCameraRotation().Vector()));
 }
 
-AActor* AAshfallCharacter::FindInteractionTarget(const FVector& Start, const FVector& Direction) const
+AActor* AAshfallCharacter::FindInteractionTarget(const FVector& Start, const FVector& Direction, TArray<FString>* DebugLog) const
 {
 	const float CameraToBody = FVector::Dist(Start, GetActorLocation());
 	const FVector End = Start + Direction * (CameraToBody + InteractionRange);
 
-	// Everything usable within reach is a candidate; the one closest to the view ray wins. A ray that passes through a
-	// box counts as 0 cm away (then the nearer one wins), a near miss still counts up to InteractionAimRadius. So a small
-	// item is hit without pixel hunting and a big crate cannot cover what lies next to it. Only the first blocker in the
-	// way (wall, floor, closed crate) hides a candidate.
+	// Everything usable within reach is a candidate; the one whose middle is closest to the view ray wins (a near miss up to
+	// InteractionAimRadius still counts). So a small item is hit without pixel hunting and a big crate cannot cover what lies
+	// next to it. Only solid things in the way (wall, floor) hide a candidate.
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(AshfallInteractTrace), false, this);
 	const FVector BodyAt = GetActorLocation();
 	const FVector Eye = GetPawnViewLocation();
@@ -449,7 +449,11 @@ AActor* AAshfallCharacter::FindInteractionTarget(const FVector& Start, const FVe
 		{
 			continue;
 		}
-		const float Score = (Miss < 1.f ? 0.f : Miss) + 0.02f * FVector::Dist(Start, OnBody);
+		// What the player points at is the thing whose middle the crosshair is nearest to: a small item under the crosshair beats a
+		// big crate whose edge the ray happens to cross. A near miss costs double, depth only breaks ties.
+		const FVector Middle = Body->Bounds.Origin;
+		const float MiddleOffset = FVector::Dist(Middle, RayAt(FVector::DotProduct(Middle - Start, Direction)));
+		const float Score = MiddleOffset + (Miss < 1.f ? 0.f : Miss * 2.f) + 0.01f * FVector::Dist(Start, OnBody);
 		FCandidate* Known = Candidates.FindByPredicate([Candidate](const FCandidate& Other) { return Other.Actor == Candidate; });
 		if (!Known)
 		{
@@ -464,6 +468,13 @@ AActor* AAshfallCharacter::FindInteractionTarget(const FVector& Start, const FVe
 		}
 	}
 	Candidates.Sort([](const FCandidate& A, const FCandidate& B) { return A.Score < B.Score; });
+	if (DebugLog)
+	{
+		for (const FCandidate& Entry : Candidates)
+		{
+			DebugLog->Add(FString::Printf(TEXT("candidate %s score %.1f at %s"), *GetNameSafe(Entry.Actor), Entry.Score, *Entry.Point.ToCompactString()));
+		}
+	}
 
 	// sight: from the eyes to the spot; invisible aim boxes of neighbours do not hide it, solid things do
 	TArray<const AActor*> AimBoxOwners;
@@ -484,10 +495,15 @@ AActor* AAshfallCharacter::FindInteractionTarget(const FVector& Start, const FVe
 			Sight.AddIgnoredActor(Other);
 		}
 		const FVector Target = Entry.Point + (Eye - Entry.Point).GetSafeNormal() * 3.f;   // a hair off the surface
-		if (!GetWorld()->LineTraceTestByChannel(Eye, Target, ASHFALL_TRACE_INTERACT, Sight))
+		FHitResult Block;
+		if (!GetWorld()->LineTraceSingleByChannel(Block, Eye, Target, ASHFALL_TRACE_INTERACT, Sight))
 		{
 			NewFocus = Entry.Actor;
 			break;
+		}
+		if (DebugLog)
+		{
+			DebugLog->Add(FString::Printf(TEXT("  %s hidden by %s (%s) at %s"), *GetNameSafe(Entry.Actor), *GetNameSafe(Block.GetActor()), *GetNameSafe(Block.GetComponent()), *Block.ImpactPoint.ToCompactString()));
 		}
 	}
 	return NewFocus;
@@ -637,6 +653,7 @@ void AAshfallCharacter::RotateBoneSubtree(TArray<FTransform>& ComponentSpace, in
 
 #if !UE_BUILD_SHIPPING
 #include "AssetRegistry/AssetRegistryModule.h"
+#include "Containers/Ticker.h"
 #include "Inventory/AshfallItemDefinition.h"
 #include "Inventory/AshfallItemPickup.h"
 
@@ -708,5 +725,81 @@ static FAutoConsoleCommandWithWorldAndArgs CmdDebugAimTest(
 			}
 		}
 		UE_LOG(LogAshfall, Display, TEXT("DebugAimTest: %d of %d aims picked the right item."), Right_, Tries);
+	}));
+// Ashfall.DebugAimReal [ItemName]: like DebugAimTest, but through the real thing: the real shoulder camera is turned (the control
+// rotation) until its view ray goes through the middle of each item, and what the player's own focus timer picks is logged.
+static FAutoConsoleCommandWithWorldAndArgs CmdDebugAimReal(
+	TEXT("Ashfall.DebugAimReal"), TEXT("Ashfall.DebugAimReal [ItemName ...]: lays items in a row and aims the real camera at the first; logs what the interaction focus picks."),
+	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+	{
+		APlayerController* PC = World->GetFirstPlayerController();
+		AAshfallCharacter* Body = PC ? Cast<AAshfallCharacter>(PC->GetPawn()) : nullptr;
+		if (!Body || !PC->PlayerCameraManager)
+		{
+			return;
+		}
+		TArray<FString> Names = Args;
+		if (Names.IsEmpty())
+		{
+			Names = { TEXT("Nail"), TEXT("WoodPlank"), TEXT("Hammer") };
+		}
+		TArray<FAssetData> Assets;
+		FAssetRegistryModule::GetRegistry().GetAssetsByClass(UAshfallItemDefinition::StaticClass()->GetClassPathName(), Assets, true);
+		const FVector Forward = Body->GetActorForwardVector().GetSafeNormal2D();
+		const FVector Right = FVector::CrossProduct(FVector::UpVector, Forward);
+		const FVector Row = Body->GetActorLocation() - FVector(0.f, 0.f, Body->GetSimpleCollisionHalfHeight()) + Forward * 220.f;
+		TArray<TWeakObjectPtr<AAshfallItemPickup>> Laid;
+		for (int32 Index = 0; Index < Names.Num(); ++Index)
+		{
+			for (const FAssetData& Asset : Assets)
+			{
+				if (Asset.AssetName.ToString().Contains(Names[Index], ESearchCase::IgnoreCase))
+				{
+					FAshfallItemStack Stack;
+					Stack.Item = Cast<UAshfallItemDefinition>(Asset.GetAsset());
+					Stack.Count = 1;
+					Laid.Add(AAshfallItemPickup::SpawnAt(World, Stack, Row + Right * (35.f * (Index - (Names.Num() - 1) * 0.5f)), 0.f));
+					break;
+				}
+			}
+		}
+		// turn the view toward each item in turn, a few times (the camera moves when the view turns), then read the focus
+		TWeakObjectPtr<APlayerController> WeakPC = PC;
+		TWeakObjectPtr<AAshfallCharacter> WeakBody = Body;
+		for (int32 Target = 0; Target < Laid.Num(); ++Target)
+		{
+			for (int32 Step = 0; Step < 5; ++Step)
+			{
+				const float When = 0.5f + Target * 3.f + Step * 0.4f;
+				FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([WeakPC, WeakBody, Laid, Target, Step](float)
+				{
+					APlayerController* Controller = WeakPC.Get();
+					AAshfallItemPickup* Wanted = Laid[Target].Get();
+					if (!Controller || !Controller->PlayerCameraManager || !Wanted)
+					{
+						return false;
+					}
+					const FVector Middle = Wanted->GetComponentsBoundingBox().GetCenter();
+					const FVector Camera = Controller->PlayerCameraManager->GetCameraLocation();
+					if (Step < 4)
+					{
+						Controller->SetControlRotation((Middle - Camera).Rotation());
+					}
+					else if (const AAshfallCharacter* Character = WeakBody.Get())
+					{
+						AActor* Focus = Character->GetFocusedInteractable();
+						TArray<FString> Why;
+						Character->FindInteractionTarget(Camera, Controller->GetControlRotation().Vector(), &Why);
+						for (const FString& Line : Why)
+						{
+							UE_LOG(LogAshfall, Display, TEXT("DebugAimReal:   %s"), *Line);
+						}
+						UE_LOG(LogAshfall, Display, TEXT("DebugAimReal: aimed at %s from camera %s, view %s -> focus %s %s"), *GetNameSafe(Wanted),
+							*Camera.ToCompactString(), *Controller->GetControlRotation().ToCompactString(), *GetNameSafe(Focus), Focus == Wanted ? TEXT("OK") : TEXT("MISS"));
+					}
+					return false;
+				}), When);
+			}
+		}
 	}));
 #endif

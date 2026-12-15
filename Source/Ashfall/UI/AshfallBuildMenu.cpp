@@ -37,10 +37,15 @@ namespace
 	}
 }
 
+UAshfallBuildMenu::UAshfallBuildMenu(const FObjectInitializer& Initializer) : Super(Initializer)
+{
+	SetIsFocusable(true);   // has to be set here: the widget is built (and focused) before NativeConstruct runs
+	SetVisibilityInternal(ESlateVisibility::Visible);   // takes the mouse everywhere
+}
+
 void UAshfallBuildMenu::NativeConstruct()
 {
 	Super::NativeConstruct();
-	SetIsFocusable(true);
 	Collect();
 	// open on the tab of the piece last used
 	if (const UAshfallBuildingComponent* Body = Building.Get())
