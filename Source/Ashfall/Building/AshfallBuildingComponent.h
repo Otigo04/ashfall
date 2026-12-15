@@ -84,7 +84,7 @@ private:
 	bool CanOwnerAct() const;
 	void UpdatePreview();
 	/** Finds the socket pairing that puts Piece closest to Wanted (planar, within MaxCm). Fills OutSnapped with where and how it then stands. */
-	bool FindSocketSnap(const UAshfallBuildPieceDefinition& Piece, const FTransform& Wanted, float MaxCm, FTransform& OutSnapped) const;
+	bool FindSocketSnap(const UAshfallBuildPieceDefinition& Piece, const FTransform& Wanted, float MaxCm, FTransform& OutSnapped, float* OutAttachAngle = nullptr) const;
 	void ShowGhost();
 	void TakeCost(const UAshfallBuildPieceDefinition& Piece);
 };

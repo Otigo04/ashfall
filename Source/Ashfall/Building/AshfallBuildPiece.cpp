@@ -1,5 +1,7 @@
 #include "Building/AshfallBuildPiece.h"
 
+#include "Building/AshfallBarricadeDefinition.h"
+#include "Building/AshfallBarricadeSlot.h"
 #include "Core/AshfallCollision.h"
 #include "Core/AshfallLog.h"
 
@@ -51,12 +53,24 @@ void AAshfallBuildPiece::BeginPlay()
 	{
 		Health = Definition ? Definition->MaxHealth : 0.f;
 		UAshfallBreakableRegistry::Add(this);
+		MakeOpenings();
 	}
 }
 
 void AAshfallBuildPiece::EndPlay(const EEndPlayReason::Type Reason)
 {
 	UAshfallBreakableRegistry::Remove(this);
+	if (HasAuthority())
+	{
+		for (const TWeakObjectPtr<AActor>& Slot : OpeningSlots)
+		{
+			if (Slot.IsValid())
+			{
+				Slot->Destroy();   // the boards of a gone wall go with it
+			}
+		}
+		OpeningSlots.Reset();
+	}
 	Super::EndPlay(Reason);
 }
 
@@ -64,7 +78,7 @@ void AAshfallBuildPiece::EndPlay(const EEndPlayReason::Type Reason)
 
 bool AAshfallBuildPiece::IsBreakable() const
 {
-	return HasAuthority() && Definition && !bBroken && Health > 0.f;
+	return HasAuthority() && Definition && Definition->bBreakableByZombies && !bBroken && Health > 0.f;
 }
 
 FVector AAshfallBuildPiece::GetBreakContactPoint(const FVector& From) const
@@ -144,7 +158,31 @@ void AAshfallBuildPiece::ApplyDefinition()
 	Mesh->SetCollisionResponseToChannel(ECC_Camera, Definition->bBlocksCamera ? ECR_Block : ECR_Ignore);
 }
 
-AAshfallBuildPiece* AAshfallBuildPiece::Spawn(UWorld* World, UAshfallBuildPieceDefinition* Definition, const FTransform& Transform)
+void AAshfallBuildPiece::MakeOpenings()
+{
+	if (!Definition)
+	{
+		return;
+	}
+	for (const FAshfallPieceOpening& Opening : Definition->Openings)
+	{
+		if (!Opening.Barricade)
+		{
+			continue;
+		}
+		// the slot's +X is the side the boards sit on: the inner face of this piece
+		const FTransform Where(FRotator(0.f, GetActorRotation().Yaw + InwardAngleDegrees, 0.f), GetActorTransform().TransformPosition(Opening.LocationCm));
+		if (AAshfallBarricadeSlot* Slot = GetWorld()->SpawnActorDeferred<AAshfallBarricadeSlot>(AAshfallBarricadeSlot::StaticClass(), Where, this, nullptr,
+				ESpawnActorCollisionHandlingMethod::AlwaysSpawn))
+		{
+			Slot->InitOpening(Opening.Barricade, Opening.SizeCm);
+			Slot->FinishSpawning(Where);
+			OpeningSlots.Add(Slot);
+		}
+	}
+}
+
+AAshfallBuildPiece* AAshfallBuildPiece::Spawn(UWorld* World, UAshfallBuildPieceDefinition* Definition, const FTransform& Transform, float InwardAngleDegrees)
 {
 	if (!World || World->GetNetMode() == NM_Client || !Definition)
 	{
@@ -155,6 +193,7 @@ AAshfallBuildPiece* AAshfallBuildPiece::Spawn(UWorld* World, UAshfallBuildPieceD
 	if (Piece)
 	{
 		Piece->Definition = Definition;
+		Piece->InwardAngleDegrees = InwardAngleDegrees;
 		Piece->FinishSpawning(Transform);
 	}
 	return Piece;

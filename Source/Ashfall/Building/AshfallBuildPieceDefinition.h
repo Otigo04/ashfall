@@ -44,6 +44,22 @@ struct FAshfallBuildSocket
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Socket") float AngleDegrees = 0.f;
 };
 
+class UAshfallBarricadeDefinition;
+
+/** A door or window opening in a piece: the piece puts a boardable opening (AAshfallBarricadeSlot) there when it is built. */
+USTRUCT(BlueprintType)
+struct FAshfallPieceOpening
+{
+	GENERATED_BODY()
+
+	/** Which boards fit (DA_Barricade_Door / DA_Barricade_Window). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Opening") TObjectPtr<UAshfallBarricadeDefinition> Barricade;
+	/** Middle of the underside of the opening, in the piece's space, in the middle of the wall's thickness. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Opening") FVector LocationCm = FVector::ZeroVector;
+	/** Width and height of the opening (cm). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Opening") FVector2D SizeCm = FVector2D(130.0, 210.0);
+};
+
 /** Everything about one kind of thing a player can build (DA_BuildPiece_*). A new piece is a new data asset. */
 UCLASS(BlueprintType)
 class ASHFALL_API UAshfallBuildPieceDefinition : public UPrimaryDataAsset
@@ -72,6 +88,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Piece|Sockets", meta = (ClampMin = "0")) float GroundToleranceCm = 6.f;
 	/** Whether the camera is pushed in by it. Off for low pieces one looks over. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Piece") bool bBlocksCamera = false;
+	/** Boardable doors and windows in the piece. The boards sit on the inner side, the one facing the floor it stands on. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Piece|Openings") TArray<FAshfallPieceOpening> Openings;
+	/** Off: zombies never pick this piece as a target (walls and floors of a house; the boards in the openings still fall). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Piece|Durability") bool bBreakableByZombies = true;
 	/** Hit points; zombies that find it in their way beat it down. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Piece|Durability", meta = (ClampMin = "1")) float MaxHealth = 200.f;
 	/** Sounds, splinters and where a zombie stands when it hits the piece. */

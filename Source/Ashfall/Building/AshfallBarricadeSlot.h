@@ -53,6 +53,9 @@ public:
 	int32 GetMaxLayers() const;
 	EAshfallBarricadeWork GetWorkKind() const { return WorkKind; }
 
+	/** Server, right after a deferred spawn: which boards fit this opening and how big it is (a wall piece brings its own openings). */
+	void InitOpening(UAshfallBarricadeDefinition* InDefinition, const FVector2D& InSizeCm);
+
 	/** Server: the player takes one layer down (the G key). Refused with a notice if it cannot be done. */
 	void TearDown(APawn* Worker);
 
@@ -88,10 +91,10 @@ private:
 	UPROPERTY(VisibleAnywhere, Category = "Components") TArray<TObjectPtr<UStaticMeshComponent>> Boards;
 
 	/** How this opening is boarded up. Set it on the instance in the level. */
-	UPROPERTY(EditAnywhere, Category = "Barricade") TObjectPtr<UAshfallBarricadeDefinition> Definition;
+	UPROPERTY(EditAnywhere, ReplicatedUsing = OnRep_Setup, Category = "Barricade") TObjectPtr<UAshfallBarricadeDefinition> Definition;
 
 	/** Width and height of the opening (cm); the slot origin is the middle of its underside. Sizes the aim box. */
-	UPROPERTY(EditAnywhere, Category = "Barricade", meta = (ClampMin = "10")) FVector2D OpeningSizeCm = FVector2D(100.0, 210.0);
+	UPROPERTY(EditAnywhere, ReplicatedUsing = OnRep_Setup, Category = "Barricade", meta = (ClampMin = "10")) FVector2D OpeningSizeCm = FVector2D(100.0, 210.0);
 
 	/** How far the aim box reaches to each side of the opening plane (cm). */
 	UPROPERTY(EditAnywhere, Category = "Barricade", meta = (ClampMin = "5")) float AimDepthCm = 40.f;
@@ -106,6 +109,7 @@ private:
 	UPROPERTY(Replicated) float WorkSeconds = 0.f;
 
 	UFUNCTION() void OnRep_LayerCount();
+	UFUNCTION() void OnRep_Setup();
 
 	/** Transient: one blow on the boards, for splinters and sound on every machine. */
 	UFUNCTION(NetMulticast, Unreliable) void Multicast_Hit(FVector_NetQuantize Point, FVector_NetQuantizeNormal Normal, bool bBroke);

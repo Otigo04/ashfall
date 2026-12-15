@@ -63,6 +63,8 @@ AAshfallBarricadeSlot::AAshfallBarricadeSlot()
 void AAshfallBarricadeSlot::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(AAshfallBarricadeSlot, Definition);
+	DOREPLIFETIME(AAshfallBarricadeSlot, OpeningSizeCm);
 	DOREPLIFETIME(AAshfallBarricadeSlot, LayerCount);
 	DOREPLIFETIME(AAshfallBarricadeSlot, WorkKind);
 	DOREPLIFETIME(AAshfallBarricadeSlot, Worker);
@@ -102,6 +104,18 @@ void AAshfallBarricadeSlot::EndPlay(const EEndPlayReason::Type Reason)
 void AAshfallBarricadeSlot::OnRep_LayerCount()
 {
 	ShowLayers();
+}
+
+void AAshfallBarricadeSlot::OnRep_Setup()
+{
+	ApplyDefinition();
+	ShowLayers();
+}
+
+void AAshfallBarricadeSlot::InitOpening(UAshfallBarricadeDefinition* InDefinition, const FVector2D& InSizeCm)
+{
+	Definition = InDefinition;
+	OpeningSizeCm = InSizeCm;
 }
 
 int32 AAshfallBarricadeSlot::GetMaxLayers() const
@@ -490,8 +504,8 @@ static FAutoConsoleCommandWithWorldAndArgs CmdDebugBarricade(
 			}
 			FNavLocation Spot;
 			const bool bWalkable = Navigation && Navigation->ProjectPointToNavigation(It->GetActorLocation() + FVector(0.f, 0.f, 20.f), Spot, FVector(10.f, 10.f, 60.f));
-			UE_LOG(LogAshfall, Display, TEXT("Barricade %s at %s: layers %d of %d, work %d, walkable in the opening: %s"), *It->GetName(),
-				*It->GetActorLocation().ToCompactString(), It->GetLayerCount(), It->GetMaxLayers(), static_cast<int32>(It->GetWorkKind()),
+			UE_LOG(LogAshfall, Display, TEXT("Barricade %s at %s yaw %.0f: layers %d of %d, work %d, walkable in the opening: %s"), *It->GetName(),
+				*It->GetActorLocation().ToCompactString(), It->GetActorRotation().Yaw, It->GetLayerCount(), It->GetMaxLayers(), static_cast<int32>(It->GetWorkKind()),
 				bWalkable ? TEXT("yes") : TEXT("no"));
 		}
 		UE_LOG(LogAshfall, Display, TEXT("Barricade: %d slots"), Count);

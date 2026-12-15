@@ -31,7 +31,8 @@ def box(name, size, at, mat, turn=(0.0, 0.0, 0.0), bevel=0.008):
     obj.name = name
     obj.scale = size
     bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
-    obj.data.materials.append(material(mat))
+    if mat:
+        obj.data.materials.append(material(mat))
     if bevel > 0:
         mod = obj.modifiers.new("bevel", "BEVEL")
         mod.width = bevel
@@ -112,6 +113,77 @@ def wood_wall():
     finish("SM_Build_WoodWall", parts)
 
 
+def board_block(parts, collision, x0, x1, z0, z1, rnd):
+    """A section of wall between x0..x1 and z0..z1 (m): a dark core with horizontal boards on both faces. Collision: one box."""
+    width, height = x1 - x0, z1 - z0
+    if width < 0.01 or height < 0.01:
+        return
+    cx, cz = (x0 + x1) / 2, (z0 + z1) / 2
+    parts.append(box("core", (width, 0.14, height), (cx, 0.0, cz), "MI_WoodDark", bevel=0.008))
+    count = max(1, round(height / 0.2))
+    pitch = height / count
+    for side in (-1, 1):
+        for i in range(count):
+            parts.append(box("board", (width - 0.004, 0.04, pitch - 0.012),
+                             (cx, side * 0.08, z0 + pitch * (i + 0.5) + rnd.uniform(-0.004, 0.004)), "MI_WoodLight", bevel=0.005))
+    collision.append(box("collision", (width, 0.2, height), (cx, 0.0, cz), None, bevel=0))
+
+
+def frame_trim(parts, width, sill, height):
+    """Dark trim around the opening on both faces (it is what the barricade boards rest against: 3 cm proud of the wall)."""
+    trim_w, trim_t = 0.08, 0.03
+    for face in (-1, 1):
+        y = face * (0.1 + trim_t / 2 - 0.002)
+        pieces = [(width + 2 * trim_w, trim_w, sill + height + trim_w / 2, 0.0),
+                  (trim_w, height, sill + height / 2, -(width / 2 + trim_w / 2)),
+                  (trim_w, height, sill + height / 2, width / 2 + trim_w / 2)]
+        if sill > 0:
+            pieces.append((width + 2 * trim_w, trim_w, sill - trim_w / 2, 0.0))
+        for length, tall, z, x in pieces:
+            parts.append(box("trim", (length, trim_t, tall), (x, y, z), "MI_WoodDark", bevel=0.006))
+
+
+def finish_with_collision(name, parts, collision):
+    """Like finish(), with UCX_ collision shapes exported along (Unreal turns them into the collision of the mesh)."""
+    bpy.ops.object.select_all(action="DESELECT")
+    for part in parts:
+        part.select_set(True)
+    bpy.context.view_layer.objects.active = parts[0]
+    bpy.ops.object.join()
+    obj = bpy.context.object
+    obj.name = name
+    bpy.context.scene.cursor.location = (0, 0, 0)
+    bpy.ops.object.origin_set(type="ORIGIN_CURSOR")
+    for index, shape in enumerate(collision):
+        shape.name = "UCX_%s_%02d" % (name, index)
+        shape.data.materials.clear()
+    bpy.ops.object.select_all(action="DESELECT")
+    obj.select_set(True)
+    for shape in collision:
+        shape.select_set(True)
+    bpy.context.view_layer.objects.active = obj
+    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(SOURCES, name + ".blend"))
+    bpy.ops.export_scene.fbx(filepath=os.path.join(EXPORT, name + ".fbx"), use_selection=True, object_types={"MESH"},
+                             mesh_smooth_type="FACE", add_leaf_bones=False, bake_anim=False)
+    print("exported", name, tuple(round(v, 3) for v in obj.dimensions), len(collision), "collision shapes")
+
+
+def wall_with_opening(name, width, sill, height):
+    """A wall piece (2 m x 0.2 m x 3 m, pivot the middle of the underside) with an opening of width x height whose underside
+    is sill above the floor. The opening matches the barricade boards of the test house (door 1.3 x 2.1, window 1.2 x 1.0 at 1.0)."""
+    empty_scene()
+    rnd = random.Random(41)
+    parts, collision = [], []
+    left, right = -width / 2, width / 2
+    board_block(parts, collision, -1.0, left, 0.0, 3.0, rnd)
+    board_block(parts, collision, right, 1.0, 0.0, 3.0, rnd)
+    board_block(parts, collision, left, right, sill + height, 3.0, rnd)
+    if sill > 0:
+        board_block(parts, collision, left, right, 0.0, sill, rnd)
+    frame_trim(parts, width, sill, height)
+    finish_with_collision(name, parts, collision)
+
+
 def hammer():
     """Lies flat, handle along X."""
     empty_scene()
@@ -131,4 +203,6 @@ os.makedirs(SOURCES, exist_ok=True)
 wood_fence()
 wood_floor()
 wood_wall()
+wall_with_opening("SM_Build_WoodDoorway", 1.3, 0.0, 2.1)
+wall_with_opening("SM_Build_WoodWindowWall", 1.2, 1.0, 1.0)
 hammer()

@@ -148,7 +148,7 @@ void UAshfallBuildingComponent::UpdatePreview()
 	ShowGhost();
 }
 
-bool UAshfallBuildingComponent::FindSocketSnap(const UAshfallBuildPieceDefinition& Piece, const FTransform& Wanted, float MaxCm, FTransform& OutSnapped) const
+bool UAshfallBuildingComponent::FindSocketSnap(const UAshfallBuildPieceDefinition& Piece, const FTransform& Wanted, float MaxCm, FTransform& OutSnapped, float* OutAttachAngle) const
 {
 	if (Piece.Attaches.IsEmpty() || !Piece.Mesh)
 	{
@@ -189,6 +189,10 @@ bool UAshfallBuildingComponent::FindSocketSnap(const UAshfallBuildPieceDefinitio
 				{
 					BestCost = Cost;
 					OutSnapped = FTransform(FRotator(0.f, Yaw, 0.f), Spot);
+					if (OutAttachAngle)
+					{
+						*OutAttachAngle = Mine.AngleDegrees;   // this side of the piece faces the floor it stands on, the inside
+					}
 					bFound = true;
 				}
 			}
@@ -464,7 +468,10 @@ void UAshfallBuildingComponent::Server_Place_Implementation(UAshfallBuildPieceDe
 		AAshfallPlayerController::SendNotice(GetOwner(), Describe(Result));
 		return;
 	}
-	if (AAshfallBuildPiece::Spawn(GetWorld(), Piece, Where))
+	float InwardAngle = 0.f;
+	FTransform Joined;
+	FindSocketSnap(*Piece, Where, Settings->AttachToleranceCm, Joined, &InwardAngle);
+	if (AAshfallBuildPiece::Spawn(GetWorld(), Piece, Where, InwardAngle))
 	{
 		LastBuildTime = Now;
 		TakeCost(*Piece);

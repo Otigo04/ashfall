@@ -27,7 +27,7 @@ public:
 	virtual void OnConstruction(const FTransform& Transform) override;
 
 	/** Server only. */
-	static AAshfallBuildPiece* Spawn(UWorld* World, UAshfallBuildPieceDefinition* Definition, const FTransform& Transform);
+	static AAshfallBuildPiece* Spawn(UWorld* World, UAshfallBuildPieceDefinition* Definition, const FTransform& Transform, float InwardAngleDegrees = 0.f);
 
 	const UAshfallBuildPieceDefinition* GetDefinition() const { return Definition; }
 
@@ -59,4 +59,10 @@ private:
 
 	float Health = 0.f;
 	bool bBroken = false;
+
+	/** Server: the angle (in the piece's space) of the side that faces the inside, where the boards of its openings sit. */
+	float InwardAngleDegrees = 0.f;
+	/** Server: the boardable openings this piece made; they go with it. */
+	TArray<TWeakObjectPtr<AActor>> OpeningSlots;
+	void MakeOpenings();
 };
