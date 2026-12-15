@@ -25,6 +25,7 @@
 #include "Engine/GameViewportClient.h"
 #include "Widgets/SViewport.h"
 #include "Engine/Engine.h"
+#include "Save/AshfallSaveSubsystem.h"
 #include "UI/AshfallBuildMenu.h"
 #include "UI/AshfallInventoryScreen.h"
 #include "UI/AshfallAimPromptWidget.h"
@@ -246,6 +247,7 @@ void AAshfallPlayerController::SetupInputComponent()
 	BindKeyTo(EKeys::H, IE_Pressed, &AAshfallPlayerController::OnHolster);
 	// building: B opens the build menu (pick a piece, build mode starts); while on, left mouse places, right mouse leaves, R rotates
 	BindKeyTo(EKeys::B, IE_Pressed, &AAshfallPlayerController::OnBuildPressed);
+	BindKeyTo(EKeys::F5, IE_Pressed, &AAshfallPlayerController::OnQuickSave);
 	// boarding up: E (interact) boards up the opening in focus, G takes a layer off (X and V belong to the shoulder view)
 	BindKeyTo(EKeys::G, IE_Pressed, &AAshfallPlayerController::OnTearDownPressed);
 	BindKeyTo(EKeys::Enter, IE_Pressed, &AAshfallPlayerController::OnRestartPressed);
@@ -282,6 +284,18 @@ void AAshfallPlayerController::OnBuildPressed()
 		return;
 	}
 	OpenBuildMenu();
+}
+
+void AAshfallPlayerController::OnQuickSave()
+{
+	if (!HasAuthority())
+	{
+		Client_ShowNotice(NSLOCTEXT("Ashfall", "SaveHostOnly", "Only the host can save"));
+		return;
+	}
+	UAshfallSaveSubsystem* Saves = UAshfallSaveSubsystem::Get(GetWorld());
+	const bool bOk = Saves && Saves->SaveNow(TEXT("quick save"));
+	Client_ShowNotice(bOk ? NSLOCTEXT("Ashfall", "Saved", "Game saved") : NSLOCTEXT("Ashfall", "SaveFailed", "Could not save"));
 }
 
 void AAshfallPlayerController::OpenBuildMenu()

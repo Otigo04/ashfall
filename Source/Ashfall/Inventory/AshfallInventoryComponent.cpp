@@ -351,6 +351,34 @@ void UAshfallInventoryComponent::Clear()
 	Changed();
 }
 
+void UAshfallInventoryComponent::SetContent(const TArray<FAshfallItemStack>& Grid, const TArray<FAshfallItemStack>& Equipped)
+{
+	if (!CanChange())
+	{
+		return;
+	}
+	ItemList.Items.Reset();
+	for (const FAshfallItemStack& Stack : Grid)
+	{
+		if (Stack.IsValid())
+		{
+			FAshfallItemStack New = Stack;
+			New.World = nullptr;
+			New.Id = NextId++;
+			ItemList.Items.Add(New);
+		}
+	}
+	ItemList.MarkArrayDirty();
+	Equipment.SetNum(static_cast<int32>(EAshfallEquipSlot::Count));
+	for (int32 Index = 0; Index < Equipment.Num(); ++Index)
+	{
+		Equipment[Index] = Equipped.IsValidIndex(Index) && Equipped[Index].IsValid() ? Equipped[Index] : FAshfallItemStack();
+		Equipment[Index].Id = 0;
+		Equipment[Index].World = nullptr;
+	}
+	Changed();
+}
+
 bool UAshfallInventoryComponent::SetSlot(int32 Index, const FAshfallItemStack& Stack)
 {
 	if (!CanChange() || !Slots.IsValidIndex(Index) || Slots[Index].IsValid() || !Stack.IsValid() || !Stack.Item->IsWeapon())

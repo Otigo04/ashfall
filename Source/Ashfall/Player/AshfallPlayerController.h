@@ -177,6 +177,8 @@ private:
 	void OnHolster();
 	/** B: opens the build menu (and closes it again). While build mode is on, the mouse buttons and R belong to building; the right mouse button leaves it. */
 	void OnBuildPressed();
+	/** F5: the host writes the save. */
+	void OnQuickSave();
 	/** G: takes one layer of boards off the opening in focus. */
 	void OnTearDownPressed();
 	/** Building component of the local character, or null. */

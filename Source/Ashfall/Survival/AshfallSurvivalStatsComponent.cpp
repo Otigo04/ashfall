@@ -297,6 +297,18 @@ bool UAshfallSurvivalStatsComponent::ApplyItemEffects(const UAshfallItemDefiniti
 	return true;
 }
 
+void UAshfallSurvivalStatsComponent::RestoreVitals(float NewHunger, float NewThirst, float NewStamina)
+{
+	if (!GetOwner()->HasAuthority())
+	{
+		return;
+	}
+	Hunger = FMath::Clamp(NewHunger, 0.f, MaxNeed);
+	Thirst = FMath::Clamp(NewThirst, 0.f, MaxNeed);
+	Stamina = FMath::Clamp(NewStamina, 0.f, GetMaxStamina());
+	SetExhausted(Stamina <= 0.f);
+}
+
 void UAshfallSurvivalStatsComponent::DebugSetVital(EAshfallItemStat Stat, float Value)
 {
 	if (!GetOwner()->HasAuthority())

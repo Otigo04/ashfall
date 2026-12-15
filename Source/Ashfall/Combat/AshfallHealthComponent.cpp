@@ -136,6 +136,14 @@ void UAshfallHealthComponent::Heal(float Amount)
 	}
 }
 
+void UAshfallHealthComponent::RestoreHealth(float NewHealth)
+{
+	if (GetOwner()->HasAuthority() && !IsDead())
+	{
+		ApplyHealth(FMath::Clamp(NewHealth, 1.f, MaxHealth));
+	}
+}
+
 bool UAshfallHealthComponent::AreAllies(const AActor* A, const AActor* B)
 {
 	const UAshfallHealthComponent* First = A ? A->FindComponentByClass<UAshfallHealthComponent>() : nullptr;

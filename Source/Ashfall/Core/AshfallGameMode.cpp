@@ -1,4 +1,5 @@
 #include "Core/AshfallGameMode.h"
+#include "Save/AshfallSaveSubsystem.h"
 
 #include "Combat/AshfallCombatSettings.h"
 #include "Combat/AshfallDownedComponent.h"
@@ -147,6 +148,10 @@ void AAshfallGameMode::PostLogin(APlayerController* NewPlayer)
 		PS ? *PS->GetUniqueId().ToString() : TEXT("none"),
 		GameState ? GameState->PlayerArray.Num() : 0);
 	BindPlayerState(PS);
+	if (UAshfallSaveSubsystem* Saves = UAshfallSaveSubsystem::Get(GetWorld()))
+	{
+		Saves->RestoreProfileWhenReady(NewPlayer);   // a returning player gets their gear and place back
+	}
 }
 
 void AAshfallGameMode::Logout(AController* Exiting)
@@ -155,6 +160,10 @@ void AAshfallGameMode::Logout(AController* Exiting)
 	UE_LOG(LogAshfall, Log, TEXT("GameMode Logout: name='%s' uniqueId=%s"),
 		PS ? *PS->GetPlayerName() : TEXT("?"),
 		PS ? *PS->GetUniqueId().ToString() : TEXT("none"));
+	if (UAshfallSaveSubsystem* Saves = UAshfallSaveSubsystem::Get(GetWorld()))
+	{
+		Saves->OnPlayerLeaving(Exiting);   // while the body still exists
+	}
 	ClaimedStarts.Remove(Exiting);
 	if (FTimerHandle* Handle = RespawnTimers.Find(Exiting))
 	{
@@ -207,6 +216,10 @@ void AAshfallGameMode::CheckGroupWipe()
 	}
 	UE_LOG(LogAshfall, Log, TEXT("GameMode: the whole group is down or dead. Game over."));
 	State->SetGameOver(true);
+	if (UAshfallSaveSubsystem* Saves = UAshfallSaveSubsystem::Get(GetWorld()))
+	{
+		Saves->OnGroupWiped();
+	}
 	for (TPair<TWeakObjectPtr<AController>, FTimerHandle>& Pair : RespawnTimers)
 	{
 		GetWorldTimerManager().ClearTimer(Pair.Value);

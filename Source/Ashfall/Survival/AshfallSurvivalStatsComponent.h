@@ -65,6 +65,8 @@ public:
 	/** Applies Effects of one piece of the item to health, hunger, thirst and stamina. Does not remove the item. */
 	bool ApplyItemEffects(const UAshfallItemDefinition* Item);
 	void DebugSetVital(EAshfallItemStat Stat, float Value);
+	/** Server (loading a save): sets the needs and the stamina. */
+	void RestoreVitals(float NewHunger, float NewThirst, float NewStamina);
 
 	// ---- Local HUD (owning player only) ----
 	void StartLocalHUD();

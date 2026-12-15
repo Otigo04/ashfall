@@ -139,6 +139,10 @@ public:
 	bool UseItem(int32 Id);
 	/** Server: puts Count pieces of an item of this grid on the floor in front of the owner as a pickup. */
 	bool DropItem(int32 Id, int32 Count);
+	/** All equipment slots (index = EAshfallEquipSlot), for saving. */
+	const TArray<FAshfallItemStack>& GetEquipment() const { return Equipment; }
+	/** Server (loading a save): replaces the whole content. Grid pieces keep their Cell and rotation, Equipped is indexed by EAshfallEquipSlot. */
+	void SetContent(const TArray<FAshfallItemStack>& Grid, const TArray<FAshfallItemStack>& Equipped);
 	/** Server: moves everything (grid, equipment, weapon slots) into Target. Pieces that did not fit go to OutLeft. */
 	void DrainInto(UAshfallInventoryComponent* Target, TArray<FAshfallItemStack>& OutLeft);
 

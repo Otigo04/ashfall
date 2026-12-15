@@ -1,0 +1,48 @@
+# M7 – Speichern und Laden
+
+> **Status:** Plan von Orhan bestätigt (2026-12-15), M7a gebaut (wartet auf Abnahme), M7b als Nächstes · **Größe:** M · **Hängt ab von:** M3 (Inventar), M6 (Basisbau)
+> **Quelle:** `docs/ROADMAP.md` (M7), `CLAUDE.md` Abschnitt 4.5 und 5.7.
+> Mit Orhan wird Deutsch gesprochen; Code, Bezeichner, Kommentare, Commit-Messages und Texte im Spiel sind Englisch.
+
+## 1. Ziel
+
+Der Host speichert die Welt und jeden Spieler; beim nächsten Start geht es weiter, wo man aufgehört hat. Die Basis aus M6 überlebt einen Neustart.
+
+## 2. Entscheidungen (Orhan, 2026-12-15)
+
+- **Ein Slot** pro Host (`Ashfall_Main`), **Autosave und manuell**. Kein Mehrfach-Slot, kein Save-Scumming-Schutz über das hinaus.
+- **Inhalt der Welt:** gebaute Teile mit Zustand und Kisteninhalt; Loot-Container (geplündert oder nicht, Inhalt) und Items am Boden (auch Todes-Beutel); lebende Zombies mit Ort und Zustand samt der Information, dass die Bevölkerung schon ausgewürfelt ist (kein Nachwuchs); Tageszeit und geteilter Quest-Stand.
+- **Spielerprofile** über die `UniqueNetId` (Position, Lebenspunkte, Werte, Rucksack, Ausrüstung). **Kein Permadeath:** Ein Toter respawnt wie bisher am Start ohne Ausrüstung (der Beutel liegt an der Leiche); sein Profil bleibt erhalten.
+- Nur der Host speichert und lädt. Clients schicken nichts.
+
+## 3. Architektur
+
+| Klasse | Aufgabe |
+|---|---|
+| `UAshfallSaveGame` (`USaveGame`) | Das Speicherabbild: Version, Zeitstempel, Karte, Spielerprofile (`FString` der NetId -> `FAshfallPlayerProfile`), Weltdaten. Nur Daten, keine Logik. |
+| `UAshfallSaveSubsystem` (`UGameInstanceSubsystem`) | Server: schreibt und liest den Slot, Autosave-Timer, `SaveNow`, `LoadWorld`, Profile suchen und anwenden. Sammelt die Daten über die Schnittstelle unten. |
+| `UAshfallSaveSettings` | Slot-Name, Autosave-Abstand, Schalter (Spielstand beim Gruppen-Tod löschen). |
+| `IAshfallSaveable` | Was ein Actor der Welt über sich schreiben und lesen kann (`WriteSave`, `ReadSave`); Bauteile, Container, Items, Zombies setzen es um. |
+
+- **Version im Abbild:** `FAshfallSaveVersion` Zahl; ein unbekannter oder älterer Stand wird laut gemeldet und nicht still halb geladen.
+- **Verweise auf Assets** immer als Soft-Pfad (`FSoftObjectPath`), nie als Zeiger. Verweise von Actor zu Actor als Index in der gespeicherten Liste.
+- **Ablauf Laden:** Beim Start der Karte (Host) lädt das Subsystem den Slot, falls vorhanden; die Welt wird nach dem Spawn der Level-Actors angewendet (Bauteile neu erzeugen, Container und Slots über den stabilen Actor-Namen im Level wiederfinden). Spieler bekommen ihr Profil beim Beitritt, sobald ihr Pawn steht.
+- **Ablauf Speichern:** Alles auf dem Server in einem Tick zusammenstellen, dann `SaveGameToSlot` (kleine Datei, später asynchron falls nötig).
+
+## 4. Arbeitspakete
+
+- [x] **M7a – Gerüst und Spielerprofile (gebaut 2026-12-15, Konsole getestet, wartet auf Abnahme).** Save-Klasse, Subsystem, Einstellungen; Profile für Position, Lebenspunkte, Hunger/Durst/Ausdauer, Rucksack, Ausrüstung. Speichern: Autosave-Timer, Taste F5 (nur Host), beim Beenden des Hosts, beim Verlassen eines Spielers. Laden: Profil beim Beitritt. Debug: `Ashfall.Save`, `Ashfall.DeleteSave`, `Ashfall.DumpSave`.
+  - **Gebaut:** `UAshfallSaveGame`, `UAshfallSaveSettings`, `UAshfallSaveSubsystem` (`Source/Ashfall/Save/`). Datei: `Saved/SaveGames/Ashfall_Main.sav`. Gespeichert wird: alle 5 Minuten (Einstellung), mit **F5** (nur Host, Meldung "Game saved"), wenn ein Spieler geht, und wenn die Welt des Hosts schließt. Ein Profil enthält: lebt oder tot, Ort, Blickrichtung, Lebenspunkte, Hunger, Durst, Ausdauer, Rucksack mit Platz und Drehung, Ausrüstung mit Magazinfüllung. Ein toter Spieler kommt ohne Ausrüstung am Start wieder. Beim Beitritt wartet der Server, bis der Körper Play begonnen hat (dann sind die Startsachen schon gegeben) und ersetzt dann Ort, Werte und Inhalt. Solange ein Profil noch nicht angewendet ist, überschreibt der frische Körper es nicht.
+  - **Schutz:** Eine Datei mit unbekannter Version oder die nicht lesbar ist, wird nie überschrieben. Ein Stand von einer anderen Karte wird nicht benutzt. Ohne Spieler wird nicht geschrieben (Ladewelt).
+  - **Spieler-Schlüssel (Einschränkung Phase 1):** Das NULL-Subsystem vergibt bei jedem Start neue zufällige IDs, darum taugt die `UniqueNetId` noch nicht. Bis zum Steam-Schritt gilt der Gastname (`Survivor1` = Host, danach in Beitrittsreihenfolge). Mit Steam wird automatisch die echte ID benutzt (`GetPlayerKey`).
+  - **Geprüft (Konsole, Listen Server):** Zustand herstellen (Hammer, Bretter, Nägel, Pistole im Slot, Hunger 40, Durst 25, Gesundheit 70, Ort), speichern, Prozess beenden, neu starten: gleicher Ort, gleiche Werte, gleiche 5 Teile mit gleichen Plätzen, Pistole im Pistolen-Slot. **Nicht geprüft:** Taste F5 und die Meldung von Hand, mehrere Spieler (kommt mit M7d), Gruppen-Tod löscht den Stand (M7d).
+  - **Debug:** `Ashfall.Save`, `Ashfall.DeleteSave`, `Ashfall.DumpSave` (was der geladene Stand enthält), `Ashfall.DumpPlayers` (was jetzt gespeichert würde).
+- [ ] **M7b – Bauteile, Container, Items.** Alle gebauten Teile (Definition, Transform, Lebenspunkte, Tür offen, Stützdaten), Verrammelungen (auch die im Level gesetzten), Kisteninhalt, Loot-Container, Items am Boden, Todes-Beutel.
+- [ ] **M7c – Zombies, Tageszeit, Quest.** Lebende Zombies, Bevölkerung als "bereits ausgewürfelt", Tageszeit, `SharedQuestStage`.
+- [ ] **M7d – Abschluss.** Meldungen im Spiel ("Game saved"), Gruppen-Tod löscht den Stand (Schalter), Mehrspielertest (Host + 3 Clients speichern, alle beenden, neu starten, Clients treten wieder bei und bekommen ihr Profil), Doku und Abnahmeschritte für Orhan.
+
+## 5. Grenzen (bewusst)
+
+- Kein Mehrfach-Slot, keine Cloud, keine Steam-Cloud-Anbindung.
+- Spielerprofile gelten pro Host-Welt. Mit dem Steam-Schritt kommen echte Steam-IDs an die Stelle der NULL-IDs; die Schlüssel bleiben Texte der `UniqueNetId`.
+- Fahrzeuge, Strom und Fallen gibt es noch nicht und werden entsprechend später aufgenommen.

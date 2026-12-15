@@ -80,6 +80,8 @@ public:
 	void ResetToFull();
 	/** Server only. */
 	UFUNCTION(BlueprintCallable, Category = "Health") void Heal(float Amount);
+	/** Server only (loading a save): sets the health directly, without damage reactions. A living body stays at 1 or more. */
+	void RestoreHealth(float NewHealth);
 	/** Server only. Changes the regeneration at run time and wakes the (otherwise sleeping) regeneration tick. */
 	void SetRegen(float PerSecond, float Delay);
 	/** Seconds since the last hit; large if never hit. Also right on clients (they see the health drop). */
