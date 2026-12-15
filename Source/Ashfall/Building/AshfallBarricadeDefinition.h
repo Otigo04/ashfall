@@ -57,6 +57,9 @@ public:
 	/** Hit points of each layer. Zombies beat the outer layer down first; a new layer starts with all of them. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Barricade|Durability", meta = (ClampMin = "1")) float HealthPerLayer = 150.f;
 
+	/** When all layers are built, zombies cannot break the barricade at all; only a player can tear it down. Fewer layers can still be beaten down. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Barricade|Durability") bool bFullBarricadeHoldsAgainstZombies = true;
+
 	/** Sounds, splinters and where a zombie stands when it hits the boards. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Barricade|Durability") FAshfallBreakProfile Break;
 };

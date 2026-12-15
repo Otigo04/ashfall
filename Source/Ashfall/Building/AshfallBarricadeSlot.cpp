@@ -251,7 +251,12 @@ void AAshfallBarricadeSlot::TearDown(APawn* Who)
 
 bool AAshfallBarricadeSlot::IsBreakable() const
 {
-	return HasAuthority() && Definition && LayerCount > 0;
+	if (!HasAuthority() || !Definition || LayerCount <= 0)
+	{
+		return false;
+	}
+	// every layer built: the barricade holds, zombies give up on it (the player can still tear it down)
+	return !(Definition->bFullBarricadeHoldsAgainstZombies && LayerCount >= GetMaxLayers());
 }
 
 FVector AAshfallBarricadeSlot::GetBreakContactPoint(const FVector& From) const
