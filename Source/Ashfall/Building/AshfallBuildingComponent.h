@@ -90,7 +90,8 @@ private:
 	/** Every standing piece that Piece, built at Where, is joined to (a roof tile on four walls rests on all four). */
 	void GatherSupports(const UAshfallBuildPieceDefinition& Piece, const FTransform& Where, TArray<AAshfallBuildPiece*>& Out, TArray<FVector>* OutJoints = nullptr) const;
 	/** Solid ground under the middle and under the ground points. */
-	bool GroundUnder(const UAshfallBuildPieceDefinition& Piece, const FTransform& Where) const;
+	/** Solid floor under the piece's middle and its ground points. OutPieces: the built pieces it would rest on; OutTerrain: at least one point rests on something that is not a piece. */
+	bool GroundUnder(const UAshfallBuildPieceDefinition& Piece, const FTransform& Where, TArray<AAshfallBuildPiece*>* OutPieces = nullptr, bool* OutTerrain = nullptr) const;
 	void ShowGhost();
 	void TakeCost(const UAshfallBuildPieceDefinition& Piece);
 };

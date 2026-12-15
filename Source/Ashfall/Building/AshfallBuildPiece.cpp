@@ -8,6 +8,9 @@
 #include "Building/AshfallBuildSupplies.h"
 #include "Combat/AshfallHealthComponent.h"
 #include "Core/AshfallNoise.h"
+#include "Inventory/AshfallContainerComponent.h"
+#include "Inventory/AshfallLootContainer.h"
+#include "EngineUtils.h"
 #include "Player/AshfallPlayerController.h"
 
 #include "Components/StaticMeshComponent.h"
@@ -48,6 +51,7 @@ void AAshfallBuildPiece::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(AAshfallBuildPiece, Definition);
+	DOREPLIFETIME(AAshfallBuildPiece, Storage);
 	DOREPLIFETIME(AAshfallBuildPiece, Dismantler);
 	DOREPLIFETIME(AAshfallBuildPiece, DismantleEndsAt);
 	DOREPLIFETIME(AAshfallBuildPiece, DismantleSeconds);
@@ -68,6 +72,7 @@ void AAshfallBuildPiece::BeginPlay()
 		Health = Definition ? Definition->MaxHealth : 0.f;
 		UAshfallBreakableRegistry::Add(this);
 		MakeOpenings();
+		MakeStorage();
 	}
 }
 
@@ -89,6 +94,10 @@ void AAshfallBuildPiece::EndPlay(const EEndPlayReason::Type Reason)
 			}
 		}
 		OpeningSlots.Reset();
+		if (Storage)
+		{
+			Storage->Destroy();   // a piece that is removed some other way (level end) takes its container along
+		}
 	}
 	Super::EndPlay(Reason);
 }
@@ -139,6 +148,7 @@ void AAshfallBuildPiece::ApplyStructureDamage(float Amount, AActor* Attacker, co
 	{
 		bBroken = true;
 		SwitchOff();
+		ReleaseStorage();
 		SetLifeSpan(RemoveDelaySeconds);   // the multicast gets out before the actor is gone
 		UE_LOG(LogAshfall, Log, TEXT("%s is broken."), *GetName());
 		RecheckSupport(GetWorld());
@@ -160,6 +170,7 @@ void AAshfallBuildPiece::Collapse()
 	SwitchOff();
 	FlushNetDormancy();
 	Multicast_Hit(Mesh->Bounds.Origin, FVector::UpVector, true);   // debris and sound, and the switch-off on the clients
+	ReleaseStorage();
 	SetLifeSpan(RemoveDelaySeconds);
 	UE_LOG(LogAshfall, Log, TEXT("%s collapses."), *GetName());
 	RecheckSupport(GetWorld());
@@ -191,6 +202,10 @@ FText AAshfallBuildPiece::DismantleRefusal(const APawn* Who) const
 	if (Dismantler && Dismantler != Who)
 	{
 		return LOCTEXT("Busy", "Someone else is working here");
+	}
+	if (Storage && (!Storage->GetContents()->GetItems().IsEmpty() || Storage->IsLocked()))
+	{
+		return LOCTEXT("NotEmpty", "Empty the chest first");
 	}
 	if (!AshfallBuildSupplies::CarriesTool(Who, Definition->ToolTag))
 	{
@@ -301,11 +316,74 @@ void AAshfallBuildPiece::ClearDismantle()
 	ForceNetUpdate();
 }
 
+bool AAshfallBuildPiece::IsStationNear(const UWorld* World, const FGameplayTag& Station, const FVector& Where, float RadiusCm)
+{
+	if (!World || !Station.IsValid())
+	{
+		return false;
+	}
+	for (TActorIterator<AAshfallBuildPiece> It(World); It; ++It)
+	{
+		if (It->IsStanding() && It->GetStationTag() == Station && FVector::Dist(It->GetNearestPoint(Where), Where) <= RadiusCm)
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+void AAshfallBuildPiece::MakeStorage()
+{
+	if (!Definition || !Definition->bStorage || Storage)
+	{
+		return;
+	}
+	const FTransform Where(GetActorRotation(), GetActorLocation());
+	if (AAshfallLootContainer* Chest = GetWorld()->SpawnActorDeferred<AAshfallLootContainer>(AAshfallLootContainer::StaticClass(), Where, this, nullptr,
+			ESpawnActorCollisionHandlingMethod::AlwaysSpawn))
+	{
+		Chest->InitStorage(Definition->DisplayName, Definition->StorageGrid);
+		Chest->FinishSpawning(Where);
+		Storage = Chest;
+	}
+}
+
+void AAshfallBuildPiece::ReleaseStorage()
+{
+	if (!HasAuthority() || !Storage)
+	{
+		return;
+	}
+	AAshfallLootContainer* Chest = Storage;
+	Storage = nullptr;
+	Chest->ForceRelease();
+	AAshfallLootContainer::SpawnDeathBag(GetWorld(), GetActorLocation(), Chest->GetContents());   // what was inside lies where the chest stood
+	Chest->Destroy();
+}
+
+bool AAshfallBuildPiece::CanInteract_Implementation(const APawn* Interactor) const
+{
+	return Storage && !bBroken && !Dismantler && Storage->CanInteract_Implementation(Interactor);
+}
+
+void AAshfallBuildPiece::Interact_Implementation(APawn* Interactor)
+{
+	if (HasAuthority() && Storage && !bBroken && !Dismantler)
+	{
+		Storage->Interact_Implementation(Interactor);
+	}
+}
+
 FText AAshfallBuildPiece::GetInteractionPrompt_Implementation() const
 {
 	if (!Definition || bBroken)
 	{
 		return FText::GetEmpty();
+	}
+	if (Storage && !Dismantler)
+	{
+		return FText::Format(Storage->IsLocked() ? LOCTEXT("ChestBusy", "{0} (in use)  (G: dismantle)") : LOCTEXT("ChestOpen", "Open {0}  (G: dismantle)"),
+			Definition->DisplayName);
 	}
 	if (Dismantler)
 	{

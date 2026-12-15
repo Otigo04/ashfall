@@ -62,6 +62,9 @@ void AAshfallLootContainer::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(AAshfallLootContainer, LockedBy);
 	DOREPLIFETIME(AAshfallLootContainer, bDeathBag);
+	DOREPLIFETIME(AAshfallLootContainer, bStorage);
+	DOREPLIFETIME(AAshfallLootContainer, StorageName);
+	DOREPLIFETIME(AAshfallLootContainer, StorageGrid);
 }
 
 void AAshfallLootContainer::BeginPlay()
@@ -91,8 +94,29 @@ void AAshfallLootContainer::OnRep_DeathBag()
 	ApplyLook();
 }
 
+void AAshfallLootContainer::OnRep_Storage()
+{
+	ApplyLook();
+}
+
+void AAshfallLootContainer::InitStorage(const FText& Name, const FIntPoint& Grid)
+{
+	bStorage = true;
+	StorageName = Name;
+	StorageGrid = Grid;
+	ApplyLook();
+}
+
 void AAshfallLootContainer::ApplyLook()
 {
+	if (bStorage)
+	{
+		Contents->GridSize = StorageGrid;
+		Mesh->SetVisibility(false);
+		Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		AimBox->SetCollisionEnabled(ECollisionEnabled::NoCollision);   // the piece takes the aim and the prompt
+		return;
+	}
 	if (bDeathBag)
 	{
 		Contents->GridSize = DeathBagGridSize;
@@ -109,7 +133,7 @@ void AAshfallLootContainer::ApplyLook()
 
 FText AAshfallLootContainer::GetTitle() const
 {
-	return bDeathBag ? NSLOCTEXT("Ashfall", "DeathBagName", "Dropped bag") : ContainerName;
+	return bDeathBag ? NSLOCTEXT("Ashfall", "DeathBagName", "Dropped bag") : (bStorage ? StorageName : ContainerName);
 }
 
 bool AAshfallLootContainer::IsInReachOf(const AActor* Pawn) const

@@ -7,6 +7,7 @@
 #include "Player/AshfallInteractable.h"
 #include "AshfallBuildPiece.generated.h"
 
+class AAshfallLootContainer;
 class UStaticMeshComponent;
 
 /**
@@ -51,9 +52,15 @@ public:
 
 	// IAshfallInteractable: the prompt only; E does nothing, G dismantles (see AAshfallPlayerController)
 	virtual FText GetInteractionPrompt_Implementation() const override;
-	virtual bool CanInteract_Implementation(const APawn* Interactor) const override { return false; }
-	virtual void Interact_Implementation(APawn* Interactor) override {}
+	virtual bool CanInteract_Implementation(const APawn* Interactor) const override;
+	virtual void Interact_Implementation(APawn* Interactor) override;
 	virtual FGameplayTag GetInteractionTag_Implementation() const override;
+
+	/** The chest's content (a piece with bStorage), else null. */
+	AAshfallLootContainer* GetStorage() const { return Storage; }
+	const FGameplayTag& GetStationTag() const { return Definition ? Definition->StationTag : FGameplayTag::EmptyTag; }
+	/** Is a standing piece that is a station of this kind within Radius (cm) of the spot? Used by crafting later. */
+	static bool IsStationNear(const UWorld* World, const FGameplayTag& Station, const FVector& Where, float RadiusCm);
 
 	bool IsStanding() const { return !bBroken; }
 	int32 GetSupportCount() const { return SupportedBy.Num(); }
@@ -94,6 +101,12 @@ private:
 	float InwardAngleDegrees = 0.f;
 	/** Server: the boardable openings this piece made; they go with it. */
 	TArray<TWeakObjectPtr<AActor>> OpeningSlots;
+
+	/** A chest piece owns a container actor that holds the content. Server spawns it, everybody gets the pointer. */
+	UPROPERTY(Replicated) TObjectPtr<AAshfallLootContainer> Storage;
+	void MakeStorage();
+	/** Server: the chest is gone (fell or broke): its content lies in a bag where it stood, the container is removed. */
+	void ReleaseStorage();
 	void MakeOpenings();
 	void ScheduleCollapse();
 

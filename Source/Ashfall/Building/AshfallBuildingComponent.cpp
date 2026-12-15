@@ -1,4 +1,6 @@
 #include "Building/AshfallBuildingComponent.h"
+#include "Inventory/AshfallContainerComponent.h"
+#include "Inventory/AshfallLootContainer.h"
 #include "Building/AshfallBuildPiece.h"
 #include "Building/AshfallBuildSettings.h"
 
@@ -427,8 +429,12 @@ EAshfallBuildCheck UAshfallBuildingComponent::Check(const UAshfallBuildPieceDefi
 	return EAshfallBuildCheck::NoSight;
 }
 
-bool UAshfallBuildingComponent::GroundUnder(const UAshfallBuildPieceDefinition& Piece, const FTransform& Where) const
+bool UAshfallBuildingComponent::GroundUnder(const UAshfallBuildPieceDefinition& Piece, const FTransform& Where, TArray<AAshfallBuildPiece*>* OutPieces, bool* OutTerrain) const
 {
+	if (OutTerrain)
+	{
+		*OutTerrain = false;
+	}
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(AshfallBuildGround), false);
 	TArray<FVector> Feet = { FVector::ZeroVector };
 	Feet.Append(Piece.GroundPointsCm.IsEmpty() ? Piece.SnapPointsCm : Piece.GroundPointsCm);
@@ -441,6 +447,17 @@ bool UAshfallBuildingComponent::GroundUnder(const UAshfallBuildPieceDefinition& 
 			|| Floor.ImpactNormal.Z < MinFloorNormalZ)
 		{
 			return false;
+		}
+		if (AAshfallBuildPiece* Below = Cast<AAshfallBuildPiece>(Floor.GetActor()))
+		{
+			if (OutPieces)
+			{
+				OutPieces->AddUnique(Below);   // it stands on another piece: that one holds it up
+			}
+		}
+		else if (OutTerrain)
+		{
+			*OutTerrain = true;
 		}
 	}
 	return true;
@@ -542,7 +559,8 @@ void UAshfallBuildingComponent::Server_Place_Implementation(UAshfallBuildPieceDe
 	TArray<AAshfallBuildPiece*> Supports;
 	GatherSupports(*Piece, Where, Supports);
 	// on the ground itself: pieces with ground points (floor) or snap points (fence) that touch it; walls and roofs never
-	const bool bOnGround = (!Piece->GroundPointsCm.IsEmpty() || !Piece->SnapPointsCm.IsEmpty()) && GroundUnder(*Piece, Where);
+	bool bOnTerrain = false;
+	const bool bOnGround = (!Piece->GroundPointsCm.IsEmpty() || !Piece->SnapPointsCm.IsEmpty()) && GroundUnder(*Piece, Where, &Supports, &bOnTerrain) && bOnTerrain;
 	if (AAshfallBuildPiece::Spawn(GetWorld(), Piece, Where, InwardAngle, Supports, bOnGround))
 	{
 		LastBuildTime = Now;
@@ -723,6 +741,136 @@ static FAutoConsoleCommandWithWorldAndArgs CmdDebugDismantleRpc(
 		{
 			Player->Server_DismantlePiece(Nearest);
 		}
+	}));
+
+static FAutoConsoleCommandWithWorldAndArgs CmdDebugStation(
+	TEXT("Ashfall.DebugStation"), TEXT("Ashfall.DebugStation <Tag> <X> <Y> <Z> <RadiusCm>: is a built station of that kind near the spot? (e.g. Station.Workbench)"),
+	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+	{
+		if (!World || Args.Num() < 5)
+		{
+			return;
+		}
+		const FGameplayTag Tag = FGameplayTag::RequestGameplayTag(FName(*Args[0]), false);
+		const FVector Where(FCString::Atof(*Args[1]), FCString::Atof(*Args[2]), FCString::Atof(*Args[3]));
+		UE_LOG(LogAshfall, Display, TEXT("DebugStation: %s within %s cm of %s: %s"), *Args[0], *Args[4], *Where.ToCompactString(),
+			AAshfallBuildPiece::IsStationNear(World, Tag, Where, FCString::Atof(*Args[4])) ? TEXT("yes") : TEXT("no"));
+	}));
+
+// Ashfall.DebugChestUse <PlayerIndex> <Open|Put|Take|Close> [ItemNamePart]: the player works with the nearest chest through the same
+// server functions as the loot panel. On a client it is the LOCAL player and the requests go out as real RPCs. Put moves the first matching stack of the bag, Take the first of the chest.
+static FAutoConsoleCommandWithWorldAndArgs CmdDebugChestUse(
+	TEXT("Ashfall.DebugChestUse"), TEXT("Ashfall.DebugChestUse <PlayerIndex> <Open|Put|Take|Close> [ItemNamePart]: use the nearest chest (a client uses its own player)."),
+	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+	{
+		if (!World || Args.Num() < 2)
+		{
+			return;
+		}
+		const bool bClient = World->GetNetMode() == NM_Client;
+		const UAshfallBuildingComponent* Building = bClient ? nullptr : BuildingOfPlayer(World, FCString::Atoi(*Args[0]));
+		APawn* Body = nullptr;
+		if (bClient)
+		{
+			const APlayerController* Local = World->GetFirstPlayerController();
+			Body = Local ? Local->GetPawn() : nullptr;
+		}
+		else if (Building)
+		{
+			Body = Cast<APawn>(Building->GetOwner());
+		}
+		UAshfallInventoryComponent* Bag = Body ? Body->FindComponentByClass<UAshfallInventoryComponent>() : nullptr;
+		AAshfallBuildPiece* Nearest = nullptr;
+		for (TActorIterator<AAshfallBuildPiece> It(World); Body && It; ++It)
+		{
+			if (It->GetStorage() && (!Nearest || FVector::DistSquared(It->GetActorLocation(), Body->GetActorLocation()) < FVector::DistSquared(Nearest->GetActorLocation(), Body->GetActorLocation())))
+			{
+				Nearest = *It;
+			}
+		}
+		if (!Bag || !Nearest)
+		{
+			UE_LOG(LogAshfall, Warning, TEXT("DebugChestUse: no player, bag or chest."));
+			return;
+		}
+		AAshfallLootContainer* Chest = Nearest->GetStorage();
+		const FString Part = Args.Num() > 2 ? Args[2] : FString();
+		auto FindStack = [&Part](const UAshfallInventoryComponent* From) -> const FAshfallItemStack*
+		{
+			for (const FAshfallItemStack& Stack : From->GetItems())
+			{
+				if (Part.IsEmpty() || (Stack.Item && Stack.Item->GetName().Contains(Part)))
+				{
+					return &Stack;
+				}
+			}
+			return nullptr;
+		};
+		if (Args[1].Equals(TEXT("Open"), ESearchCase::IgnoreCase))
+		{
+			const bool bCan = IAshfallInteractable::Execute_CanInteract(Nearest, Body);
+			UE_LOG(LogAshfall, Display, TEXT("DebugChestUse: %s opens %s: can interact %s"), *Body->GetName(), *Chest->GetName(), bCan ? TEXT("yes") : TEXT("no"));
+			if (bClient)
+			{
+				Cast<AAshfallPlayerController>(Body->GetController())->Server_Interact(Nearest);   // the E key's RPC
+			}
+			else if (bCan)
+			{
+				IAshfallInteractable::Execute_Interact(Nearest, Body);
+			}
+		}
+		else if (Args[1].Equals(TEXT("Close"), ESearchCase::IgnoreCase))
+		{
+			if (bClient)
+			{
+				Cast<AAshfallPlayerController>(Body->GetController())->Server_ReleaseLoot(Chest);
+			}
+			else
+			{
+				Chest->Release();
+			}
+			UE_LOG(LogAshfall, Display, TEXT("DebugChestUse: %s released, locked %s"), *Chest->GetName(), Chest->IsLocked() ? TEXT("yes") : TEXT("no"));
+		}
+		else if (const FAshfallItemStack* Stack = FindStack(Args[1].Equals(TEXT("Put"), ESearchCase::IgnoreCase) ? static_cast<const UAshfallInventoryComponent*>(Bag) : Chest->GetContents()))
+		{
+			const bool bPut = Args[1].Equals(TEXT("Put"), ESearchCase::IgnoreCase);
+			UE_LOG(LogAshfall, Display, TEXT("DebugChestUse: %s %s %d x %s"), *Body->GetName(), bPut ? TEXT("puts") : TEXT("takes"), Stack->Count, *GetNameSafe(Stack->Item));
+			if (bPut)
+			{
+				Bag->Server_PutIntoContainer(Chest, Stack->Id, FIntPoint::ZeroValue, false, true);
+			}
+			else
+			{
+				Bag->Server_TakeFromContainer(Chest, Stack->Id, FIntPoint::ZeroValue, false, true);
+			}
+		}
+		else
+		{
+			UE_LOG(LogAshfall, Display, TEXT("DebugChestUse: nothing to move"));
+		}
+	}));
+
+// Ashfall.DebugChest: lists every built chest with its stacks, lock and grid.
+static FAutoConsoleCommandWithWorldAndArgs CmdDebugChestList(
+	TEXT("Ashfall.DebugChest"), TEXT("Ashfall.DebugChest: lists the chests with their content and lock (server only)."),
+	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+	{
+		if (!World)
+		{
+			return;
+		}
+		int32 Count = 0;
+		for (TActorIterator<AAshfallBuildPiece> It(World); It; ++It)
+		{
+			if (const AAshfallLootContainer* Chest = It->GetStorage())
+			{
+				++Count;
+				UE_LOG(LogAshfall, Display, TEXT("Chest %s of %s at %s: %d stacks, locked %s, grid %dx%d, title '%s'"), *Chest->GetName(), *It->GetName(),
+					*It->GetActorLocation().ToCompactString(), Chest->GetContents()->GetItems().Num(), Chest->IsLocked() ? TEXT("yes") : TEXT("no"),
+					Chest->GetContents()->GridSize.X, Chest->GetContents()->GridSize.Y, *Chest->GetTitle().ToString());
+			}
+		}
+		UE_LOG(LogAshfall, Display, TEXT("Chest: %d chests"), Count);
 	}));
 
 static FAutoConsoleCommandWithWorld CmdDebugBuildMode(

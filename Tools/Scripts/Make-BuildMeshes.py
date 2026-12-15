@@ -196,6 +196,47 @@ def wood_roof():
     finish("SM_Build_WoodRoof", parts)
 
 
+def storage_chest():
+    """100 cm wide (X), 55 cm deep (Y), 70 cm high; pivot the middle of the underside. A plank box with a lid, two iron bands, a latch. The front faces -Y."""
+    empty_scene()
+    rnd = random.Random(61)
+    parts = [
+        box("body", (0.98, 0.54, 0.44), (0.0, 0.0, 0.25), "MI_WoodDark", bevel=0.012),
+        box("foot_l", (0.10, 0.54, 0.04), (-0.44, 0.0, 0.02), "MI_WoodDark", bevel=0.006),
+        box("foot_r", (0.10, 0.54, 0.04), (0.44, 0.0, 0.02), "MI_WoodDark", bevel=0.006),
+        box("lid", (1.0, 0.56, 0.14), (0.0, 0.0, 0.57), "MI_WoodLight", bevel=0.018),
+        box("latch", (0.10, 0.03, 0.12), (0.0, -0.285, 0.50), "MI_SteelDark", bevel=0.005),
+    ]
+    for z in (0.12, 0.26, 0.40):
+        parts.append(box("plank", (0.99, 0.02, 0.12), (0.0, -0.275, z + rnd.uniform(-0.004, 0.004)), "MI_WoodLight", bevel=0.005))
+    for x in (-0.33, 0.33):
+        parts.append(box("band", (0.07, 0.585, 0.62), (x, 0.0, 0.37), "MI_SteelDark", bevel=0.006))
+    finish("SM_Build_StorageChest", parts)
+
+
+def workbench():
+    """160 cm wide (X), 70 cm deep (Y), 92 cm high; pivot the middle of the underside. A thick top on four legs, a low shelf, a vice at the left end."""
+    empty_scene()
+    rnd = random.Random(67)
+    parts = [box("top", (1.6, 0.7, 0.07), (0.0, 0.0, 0.885), "MI_WoodLight", bevel=0.012),
+             box("shelf", (1.44, 0.58, 0.04), (0.0, 0.0, 0.26), "MI_WoodLight", bevel=0.008)]
+    for x in (-0.72, 0.72):
+        for y in (-0.28, 0.28):
+            parts.append(box("leg", (0.09, 0.09, 0.85), (x, y, 0.425), "MI_WoodDark", bevel=0.008))
+    for x in (-0.72, 0.72):
+        parts.append(box("brace", (0.05, 0.56, 0.06), (x, 0.0, 0.70), "MI_WoodDark", bevel=0.006))
+    for z in (0.55, 0.62):
+        parts.append(box("rail", (1.44, 0.04, 0.05), (0.0, -0.28, z), "MI_WoodDark", bevel=0.006))
+    parts.append(box("vice_jaw", (0.10, 0.20, 0.10), (-0.60, -0.36, 0.97), "MI_SteelDark", bevel=0.008))
+    parts.append(box("vice_screw", (0.03, 0.03, 0.18), (-0.60, -0.40, 0.99), "MI_SteelDark", bevel=0.004))
+    # a few boards left on the top, and a rusty tin
+    for i in range(3):
+        parts.append(box("scrap", (0.55, 0.12, 0.025), (0.28 + rnd.uniform(-0.03, 0.03), 0.12 - i * 0.02, 0.935 + i * 0.025), "MI_WoodLight",
+                         turn=(0, 0, math.radians(rnd.uniform(-6, 6))), bevel=0.004))
+    parts.append(box("tin", (0.09, 0.09, 0.1), (-0.25, 0.15, 0.97), "MI_Rust", bevel=0.006))
+    finish("SM_Build_Workbench", parts)
+
+
 def hammer():
     """Lies flat, handle along X."""
     empty_scene()
@@ -218,4 +259,6 @@ wood_wall()
 wall_with_opening("SM_Build_WoodDoorway", 1.3, 0.0, 2.1)
 wall_with_opening("SM_Build_WoodWindowWall", 1.2, 1.0, 1.0)
 wood_roof()
+storage_chest()
+workbench()
 hammer()

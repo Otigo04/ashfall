@@ -99,6 +99,12 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Piece|Dismantle", meta = (ClampMin = "10")) float MaxWorkerDriftCm = 90.f;
 	/** Seconds between two blows of the hammer (each is a noise event, Noise.Hammer). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Piece|Dismantle", meta = (ClampMin = "0.2")) float SecondsBetweenBlows = 1.2f;
+	/** On: the piece is a storage chest. Everybody can open it (one at a time) and it keeps its content for the whole group. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Piece|Storage") bool bStorage = false;
+	/** Grid of the chest in slots (columns, rows). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Piece|Storage", meta = (EditCondition = "bStorage", ClampMin = "1")) FIntPoint StorageGrid = FIntPoint(8, 6);
+	/** What this piece is a station for (Station.Workbench ...). Crafting asks for a station near the player. Empty = none. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Piece|Station", meta = (Categories = "Station")) FGameplayTag StationTag;
 	/** Boardable doors and windows in the piece. The boards sit on the inner side, the one facing the floor it stands on. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Piece|Openings") TArray<FAshfallPieceOpening> Openings;
 	/** Off: zombies never pick this piece as a target (walls and floors of a house; the boards in the openings still fall). */

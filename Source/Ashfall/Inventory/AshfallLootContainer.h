@@ -54,6 +54,11 @@ public:
 
 	/** Server: ends the lock. A death bag that is empty then removes itself. */
 	void Release();
+	/** Server: ends the lock and tells the owning client to close the panel. */
+	void ForceRelease();
+	/** Server, right after a deferred spawn: makes this a storage chest that belongs to a build piece (no mesh of its own, the piece shows it). */
+	void InitStorage(const FText& Name, const FIntPoint& Grid);
+	bool IsStorage() const { return bStorage; }
 
 	/** Server: a bag at Where with everything the dead player carried. Null if there was nothing. */
 	static AAshfallLootContainer* SpawnDeathBag(UWorld* World, const FVector& Where, UAshfallInventoryComponent* From);
@@ -71,11 +76,10 @@ protected:
 private:
 	void ApplyLook();
 	void CheckLock();
-	/** Server: ends the lock and tells the owning client to close the panel. */
-	void ForceRelease();
 	void RemoveIfSpent();
 
 	UFUNCTION() void OnRep_DeathBag();
+	UFUNCTION() void OnRep_Storage();
 
 	UPROPERTY(VisibleAnywhere, Category = "Container") TObjectPtr<USceneComponent> Root;
 	UPROPERTY(VisibleAnywhere, Category = "Container") TObjectPtr<UStaticMeshComponent> Mesh;
@@ -85,6 +89,9 @@ private:
 
 	UPROPERTY(Replicated) TObjectPtr<APlayerState> LockedBy;
 	UPROPERTY(ReplicatedUsing = OnRep_DeathBag) bool bDeathBag = false;
+	UPROPERTY(ReplicatedUsing = OnRep_Storage) bool bStorage = false;
+	UPROPERTY(Replicated) FText StorageName;
+	UPROPERTY(Replicated) FIntPoint StorageGrid = FIntPoint(8, 6);
 
 	FTimerHandle LockTimer;
 };
