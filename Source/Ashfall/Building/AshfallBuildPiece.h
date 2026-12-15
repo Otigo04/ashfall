@@ -8,6 +8,7 @@
 #include "AshfallBuildPiece.generated.h"
 
 class AAshfallLootContainer;
+class USceneComponent;
 class UStaticMeshComponent;
 
 /**
@@ -56,6 +57,13 @@ public:
 	virtual void Interact_Implementation(APawn* Interactor) override;
 	virtual FGameplayTag GetInteractionTag_Implementation() const override;
 
+	bool IsDoor() const { return Definition && Definition->bDoor; }
+	bool IsOpen() const { return bOpen; }
+	/** For the debug commands: what the navigation system sees of this piece. */
+	FString DescribeNav() const;
+	/** Server: swings a door leaf open or shut. Refused while it swings or when the piece is no door. */
+	bool ToggleDoor(APawn* Who);
+
 	/** The chest's content (a piece with bStorage), else null. */
 	AAshfallLootContainer* GetStorage() const { return Storage; }
 	const FGameplayTag& GetStationTag() const { return Definition ? Definition->StationTag : FGameplayTag::EmptyTag; }
@@ -82,6 +90,7 @@ protected:
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 
 private:
+	UPROPERTY(VisibleAnywhere, Category = "Components") TObjectPtr<USceneComponent> Root;
 	UPROPERTY(VisibleAnywhere, Category = "Components") TObjectPtr<UStaticMeshComponent> Mesh;
 
 	/** Set it on a piece placed by hand in a level. */
@@ -101,6 +110,18 @@ private:
 	float InwardAngleDegrees = 0.f;
 	/** Server: the boardable openings this piece made; they go with it. */
 	TArray<TWeakObjectPtr<AActor>> OpeningSlots;
+
+	// door leaf: bOpen is the state, the swing is a short blend of the mesh around the hinge on every machine
+	UPROPERTY(ReplicatedUsing = OnRep_Open) bool bOpen = false;
+	UFUNCTION() void OnRep_Open();
+	float DoorAlpha = 0.f;   // 0 shut, 1 open
+	FTimerHandle DoorTimer;
+	double NextDoorToggleAt = 0.0;
+	void StartDoorSwing();
+	void StepDoorSwing();
+	void PoseDoor();
+	/** Server: tells the opening slots under this door that a door stands there (or not). */
+	void TellSlots(bool bHere);
 
 	/** A chest piece owns a container actor that holds the content. Server spawns it, everybody gets the pointer. */
 	UPROPERTY(Replicated) TObjectPtr<AAshfallLootContainer> Storage;

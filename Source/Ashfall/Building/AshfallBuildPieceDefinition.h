@@ -29,6 +29,8 @@ enum class EAshfallSocketKind : uint8
 	WallTop,
 	/** The edge of a roof tile: the next tile joins here. */
 	RoofEdge,
+	/** The frame of a doorway: the door leaf joins here. */
+	DoorFrame,
 };
 
 /**
@@ -103,6 +105,14 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Piece|Storage") bool bStorage = false;
 	/** Grid of the chest in slots (columns, rows). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Piece|Storage", meta = (EditCondition = "bStorage", ClampMin = "1")) FIntPoint StorageGrid = FIntPoint(8, 6);
+	/** On: the piece is a door leaf. E swings it open and shut around its hinge; open it lets everybody through and zombies leave it alone. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Piece|Door") bool bDoor = false;
+	/** The hinge, in mesh space (the leaf swings around the vertical line through this point). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Piece|Door", meta = (EditCondition = "bDoor")) FVector DoorHingeCm = FVector::ZeroVector;
+	/** How far it swings open (degrees, around Z in the piece's space). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Piece|Door", meta = (EditCondition = "bDoor", ClampMin = "10", ClampMax = "170")) float DoorOpenAngleDegrees = 100.f;
+	/** Seconds the leaf needs to swing; it cannot be used again meanwhile. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Piece|Door", meta = (EditCondition = "bDoor", ClampMin = "0.05")) float DoorSwingSeconds = 0.4f;
 	/** What this piece is a station for (Station.Workbench ...). Crafting asks for a station near the player. Empty = none. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Piece|Station", meta = (Categories = "Station")) FGameplayTag StationTag;
 	/** Boardable doors and windows in the piece. The boards sit on the inner side, the one facing the floor it stands on. */

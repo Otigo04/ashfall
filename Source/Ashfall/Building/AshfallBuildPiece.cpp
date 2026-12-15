@@ -11,6 +11,7 @@
 #include "Inventory/AshfallContainerComponent.h"
 #include "Inventory/AshfallLootContainer.h"
 #include "EngineUtils.h"
+#include "AI/Navigation/NavCollisionBase.h"
 #include "Player/AshfallPlayerController.h"
 
 #include "Components/StaticMeshComponent.h"
@@ -28,6 +29,8 @@ namespace
 {
 	/** Seconds between the last blow and the removal of a broken piece (the multicast of the blow has to get out first). */
 	constexpr float RemoveDelaySeconds = 1.5f;
+	/** A door leaf and the opening slot it closes stand at the same spot; this is how far apart they may be to count as the same (cm). */
+	constexpr float DoorSlotMatchCm = 25.f;
 }
 
 AAshfallBuildPiece::AAshfallBuildPiece()
@@ -37,14 +40,17 @@ AAshfallBuildPiece::AAshfallBuildPiece()
 	SetReplicatingMovement(false);   // it never moves; the spawn carries the transform
 	NetDormancy = DORM_DormantAll;
 
+	Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+	SetRootComponent(Root);   // a door leaf swings its mesh around a hinge, the actor stays where it was built
+
 	Mesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Mesh"));
+	Mesh->SetupAttachment(Root);
 	Mesh->SetMobility(EComponentMobility::Movable);   // the mesh is only known at run time
 	Mesh->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
 	Mesh->SetCollisionObjectType(ASHFALL_OBJECT_BUILDPIECE);
 	Mesh->SetCollisionResponseToChannel(ASHFALL_TRACE_INTERACT, ECR_Block);   // no looting through walls
 	Mesh->SetCollisionResponseToChannel(ASHFALL_TRACE_WEAPON, ECR_Block);
 	Mesh->SetCanEverAffectNavigation(true);
-	SetRootComponent(Mesh);
 }
 
 void AAshfallBuildPiece::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -52,6 +58,7 @@ void AAshfallBuildPiece::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(AAshfallBuildPiece, Definition);
 	DOREPLIFETIME(AAshfallBuildPiece, Storage);
+	DOREPLIFETIME(AAshfallBuildPiece, bOpen);
 	DOREPLIFETIME(AAshfallBuildPiece, Dismantler);
 	DOREPLIFETIME(AAshfallBuildPiece, DismantleEndsAt);
 	DOREPLIFETIME(AAshfallBuildPiece, DismantleSeconds);
@@ -73,6 +80,7 @@ void AAshfallBuildPiece::BeginPlay()
 		UAshfallBreakableRegistry::Add(this);
 		MakeOpenings();
 		MakeStorage();
+		TellSlots(true);
 	}
 }
 
@@ -83,9 +91,11 @@ void AAshfallBuildPiece::EndPlay(const EEndPlayReason::Type Reason)
 	{
 		World->GetTimerManager().ClearTimer(CollapseTimer);
 		World->GetTimerManager().ClearTimer(DismantleTimer);
+		World->GetTimerManager().ClearTimer(DoorTimer);
 	}
 	if (HasAuthority())
 	{
+		TellSlots(false);
 		for (const TWeakObjectPtr<AActor>& Slot : OpeningSlots)
 		{
 			if (Slot.IsValid())
@@ -106,7 +116,8 @@ void AAshfallBuildPiece::EndPlay(const EEndPlayReason::Type Reason)
 
 bool AAshfallBuildPiece::IsBreakable() const
 {
-	return HasAuthority() && Definition && Definition->bBreakableByZombies && !bBroken && Health > 0.f;
+	// an open door is no obstacle: zombies walk through it
+	return HasAuthority() && Definition && Definition->bBreakableByZombies && !bBroken && Health > 0.f && !(Definition->bDoor && bOpen);
 }
 
 FVector AAshfallBuildPiece::GetBreakContactPoint(const FVector& From) const
@@ -148,6 +159,7 @@ void AAshfallBuildPiece::ApplyStructureDamage(float Amount, AActor* Attacker, co
 	{
 		bBroken = true;
 		SwitchOff();
+		TellSlots(false);
 		ReleaseStorage();
 		SetLifeSpan(RemoveDelaySeconds);   // the multicast gets out before the actor is gone
 		UE_LOG(LogAshfall, Log, TEXT("%s is broken."), *GetName());
@@ -168,6 +180,7 @@ void AAshfallBuildPiece::Collapse()
 		ClearDismantle();   // the work is over (done or the piece fell)
 	}
 	SwitchOff();
+	TellSlots(false);
 	FlushNetDormancy();
 	Multicast_Hit(Mesh->Bounds.Origin, FVector::UpVector, true);   // debris and sound, and the switch-off on the clients
 	ReleaseStorage();
@@ -363,14 +376,111 @@ void AAshfallBuildPiece::ReleaseStorage()
 
 bool AAshfallBuildPiece::CanInteract_Implementation(const APawn* Interactor) const
 {
-	return Storage && !bBroken && !Dismantler && Storage->CanInteract_Implementation(Interactor);
+	if (bBroken || Dismantler || !IsValid(Interactor))
+	{
+		return false;
+	}
+	if (IsDoor())
+	{
+		return true;
+	}
+	return Storage && Storage->CanInteract_Implementation(Interactor);
 }
 
 void AAshfallBuildPiece::Interact_Implementation(APawn* Interactor)
 {
-	if (HasAuthority() && Storage && !bBroken && !Dismantler)
+	if (!HasAuthority() || bBroken || Dismantler)
+	{
+		return;
+	}
+	if (IsDoor())
+	{
+		ToggleDoor(Interactor);
+	}
+	else if (Storage)
 	{
 		Storage->Interact_Implementation(Interactor);
+	}
+}
+
+FString AAshfallBuildPiece::DescribeNav() const
+{
+	const UStaticMesh* Shape = Mesh->GetStaticMesh();
+	const UNavCollisionBase* Nav = Shape ? Shape->GetNavCollision() : nullptr;
+	return FString::Printf(TEXT("nav relevant %s, can affect %s, collision %d, navcollision %s, bounds extent %s"), Mesh->IsNavigationRelevant() ? TEXT("yes") : TEXT("no"),
+		Mesh->CanEverAffectNavigation() ? TEXT("yes") : TEXT("no"), static_cast<int32>(Mesh->GetCollisionEnabled()), Nav ? TEXT("yes") : TEXT("none"),
+		*Mesh->Bounds.BoxExtent.ToCompactString());
+}
+
+// ---------------------------------------------------------------- door leaf
+
+bool AAshfallBuildPiece::ToggleDoor(APawn* Who)
+{
+	if (!HasAuthority() || !IsDoor() || bBroken || GetWorld()->GetTimeSeconds() < NextDoorToggleAt)
+	{
+		return false;
+	}
+	FlushNetDormancy();
+	bOpen = !bOpen;
+	NextDoorToggleAt = GetWorld()->GetTimeSeconds() + Definition->DoorSwingSeconds;
+	StartDoorSwing();
+	ForceNetUpdate();
+	AshfallNoise::Report(this, GetActorLocation(), AshfallNoise::Door(), Who);
+	UE_LOG(LogAshfall, Log, TEXT("%s: %s %s."), *GetNameSafe(Who), bOpen ? TEXT("opens") : TEXT("shuts"), *GetName());
+	return true;
+}
+
+void AAshfallBuildPiece::OnRep_Open()
+{
+	StartDoorSwing();
+}
+
+void AAshfallBuildPiece::StartDoorSwing()
+{
+	if (!Definition || !Definition->bDoor || !GetWorld())
+	{
+		return;
+	}
+	GetWorld()->GetTimerManager().SetTimer(DoorTimer, this, &AAshfallBuildPiece::StepDoorSwing, 1.f / 30.f, true);
+}
+
+void AAshfallBuildPiece::StepDoorSwing()
+{
+	const float Target = bOpen ? 1.f : 0.f;
+	const float Swing = FMath::Max(Definition ? Definition->DoorSwingSeconds : 0.4f, 0.05f);
+	DoorAlpha = FMath::FInterpConstantTo(DoorAlpha, Target, 1.f / 30.f, 1.f / Swing);
+	PoseDoor();
+	if (DoorAlpha == Target)
+	{
+		GetWorld()->GetTimerManager().ClearTimer(DoorTimer);
+	}
+}
+
+void AAshfallBuildPiece::PoseDoor()
+{
+	if (!Definition || !Definition->bDoor)
+	{
+		return;
+	}
+	// the leaf turns around the vertical line through the hinge
+	const FRotator Turn(0.f, Definition->DoorOpenAngleDegrees * DoorAlpha, 0.f);
+	const FVector Hinge = Definition->DoorHingeCm;
+	Mesh->SetRelativeLocationAndRotation(Hinge - Turn.RotateVector(Hinge), Turn);
+}
+
+void AAshfallBuildPiece::TellSlots(bool bHere)
+{
+	if (!HasAuthority() || !IsDoor() || !GetWorld() || GetWorld()->bIsTearingDown)
+	{
+		return;
+	}
+	for (TActorIterator<AAshfallBarricadeSlot> It(GetWorld()); It; ++It)
+	{
+		// the opening this leaf closes: the slot's origin is the middle of the doorway's underside, where the leaf stands too
+		if (FVector::Dist2D(It->GetActorLocation(), GetActorLocation()) < DoorSlotMatchCm && FMath::Abs(It->GetActorLocation().Z - GetActorLocation().Z) < DoorSlotMatchCm)
+		{
+			It->SetDoorHere(bHere);
+		}
 	}
 }
 
@@ -379,6 +489,10 @@ FText AAshfallBuildPiece::GetInteractionPrompt_Implementation() const
 	if (!Definition || bBroken)
 	{
 		return FText::GetEmpty();
+	}
+	if (IsDoor() && !Dismantler)
+	{
+		return FText::Format(bOpen ? LOCTEXT("DoorShut", "Shut {0}  (G: dismantle)") : LOCTEXT("DoorOpen", "Open {0}  (G: dismantle)"), Definition->DisplayName);
 	}
 	if (Storage && !Dismantler)
 	{
@@ -492,6 +606,8 @@ void AAshfallBuildPiece::ApplyDefinition()
 	{
 		return;
 	}
+	DoorAlpha = bOpen ? 1.f : 0.f;   // a late joiner sees the door as it is
+	PoseDoor();
 	Mesh->SetStaticMesh(Definition->Mesh);
 	Mesh->SetCollisionResponseToChannel(ECC_Camera, Definition->bBlocksCamera ? ECR_Block : ECR_Ignore);
 }

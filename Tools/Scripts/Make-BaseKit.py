@@ -1,5 +1,6 @@
-"""M6e: imports the chest and workbench meshes of Make-BuildMeshes.py and creates DA_BuildPiece_StorageChest and _Workbench.
-Safe to run again. Does not touch any level.
+"""M6e: imports the chest, workbench and door meshes of Make-BuildMeshes.py, creates DA_BuildPiece_StorageChest, _Workbench and
+_WoodDoor, lets DA_BuildPiece_WoodDoorway offer a door frame socket and adds Noise.Door to DA_NoiseProfile. Safe to run again.
+Does not touch any level.
 
 Run headless (editor closed, after a C++ build), SCRIPT must be an absolute path:
   UnrealEditor-Cmd.exe <abs>/Ashfall.uproject -run=pythonscript -script=<abs>/Tools/Scripts/Make-BaseKit.py -unattended -nullrhi
@@ -122,9 +123,65 @@ def piece(name, label, mesh, plank_count, nail_count, half_x, half_y, health, st
     return asset
 
 
+def socket(kind, x, y, z, angle):
+    s = unreal.AshfallBuildSocket()
+    s.set_editor_property("kind", kind)
+    s.set_editor_property("location_cm", unreal.Vector(x, y, z))
+    s.set_editor_property("angle_degrees", angle)
+    return s
+
+
+def door_leaf():
+    """The door leaf: joins a doorway on either face, swings around its left edge."""
+    # collision as thick as the wall (20 cm) and in the middle of it: a thin box would not carve the navmesh reliably
+    mesh = import_mesh("SM_Build_WoodDoor", BUILD_DIR, [(0.0, 0.0, 103.0, 126.0, 20.0, 206.0)])
+    asset = piece("DA_BuildPiece_WoodDoor", "Wooden door", mesh, 6, 4, 0.0, 0.0, 150.0)
+    frame = unreal.AshfallSocketKind.DOOR_FRAME
+    asset.set_editor_property("attaches", [socket(frame, 0, 0, 0, 90), socket(frame, 0, 0, 0, -90)])
+    asset.set_editor_property("must_attach", True)
+    asset.set_editor_property("ground_points_cm", [])
+    asset.set_editor_property("breakable_by_zombies", True)   # a shut door is a wall they beat down; an open one they walk through
+    asset.set_editor_property("door", True)
+    asset.set_editor_property("door_hinge_cm", unreal.Vector(-63.0, 0.0, 0.0))
+    asset.set_editor_property("door_open_angle_degrees", 100.0)
+    asset.set_editor_property("door_swing_seconds", 0.4)
+    assets.save_asset(BUILD_DIR + "/DA_BuildPiece_WoodDoor", only_if_is_dirty=False)
+
+
+def doorway_offers_door():
+    doorway = unreal.load_asset(BUILD_DIR + "/DA_BuildPiece_WoodDoorway")
+    frame = unreal.AshfallSocketKind.DOOR_FRAME
+    offers = [o for o in doorway.get_editor_property("offers") if o.get_editor_property("kind") != frame]
+    offers += [socket(frame, 0, 0, 0, 90), socket(frame, 0, 0, 0, -90)]
+    doorway.set_editor_property("offers", offers)
+    assets.save_asset(BUILD_DIR + "/DA_BuildPiece_WoodDoorway", only_if_is_dirty=False)
+
+
+def door_noise():
+    """A door swing is a quiet noise (Noise.Door): a little louder than an item drop."""
+    profile = unreal.load_asset("/Game/Ashfall/Data/DA_NoiseProfile")
+    entries = list(profile.get_editor_property("entries"))
+    tag_text = '(TagName="Noise.Door")'
+    for entry in entries:
+        if str(entry.get_editor_property("kind").export_text()) == tag_text:
+            return
+    entry = unreal.AshfallNoiseEntry()
+    tag = unreal.GameplayTag()
+    tag.import_text(tag_text)
+    entry.set_editor_property("kind", tag)
+    entry.set_editor_property("range_cm", 900.0)
+    entry.set_editor_property("loudness", 0.6)
+    entries.append(entry)
+    profile.set_editor_property("entries", entries)
+    assets.save_asset("/Game/Ashfall/Data/DA_NoiseProfile", only_if_is_dirty=False)
+
+
 chest_mesh = import_mesh("SM_Build_StorageChest", BUILD_DIR)
 bench_mesh = import_mesh("SM_Build_Workbench", BUILD_DIR)
 piece("DA_BuildPiece_StorageChest", "Storage chest", chest_mesh, 8, 4, 45.0, 22.0, 250.0, storage=True)
 piece("DA_BuildPiece_Workbench", "Workbench", bench_mesh, 10, 6, 70.0, 28.0, 300.0, station="Station.Workbench")
+door_leaf()
+doorway_offers_door()
+door_noise()
 unreal.EditorLoadingAndSavingUtils.save_dirty_packages(True, True)
 unreal.log_warning("BaseKit: done")

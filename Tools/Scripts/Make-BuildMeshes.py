@@ -237,6 +237,29 @@ def workbench():
     finish("SM_Build_Workbench", parts)
 
 
+def wood_door():
+    """126 cm wide (X), 5 cm thick (Y), 206 cm high, pivot the middle of the underside. Fits the doorway of the wall kit (130 x 210).
+    Vertical boards, two cross rails and a diagonal brace on the front (-Y), hinges on the left edge (x = -0.63), a handle on the right."""
+    empty_scene()
+    rnd = random.Random(71)
+    parts = []
+    width, height = 1.26, 2.06
+    count = 7
+    pitch = width / count
+    for i in range(count):
+        x = -width / 2 + pitch * (i + 0.5)
+        parts.append(box("board", (pitch - 0.006, 0.04, height - rnd.uniform(0.0, 0.012)), (x, 0.0, height / 2), "MI_WoodLight", bevel=0.005))
+    for z in (0.35, 1.7):
+        parts.append(box("rail", (width - 0.02, 0.02, 0.14), (0.0, -0.03, z), "MI_WoodDark", bevel=0.005))
+    run, rise = width - 0.2, 1.7 - 0.35
+    parts.append(box("brace", (math.hypot(run, rise), 0.02, 0.12), (0.0, -0.035, (0.35 + 1.7) / 2), "MI_WoodDark",
+                     turn=(0, -math.atan2(rise, run), 0), bevel=0.004))
+    for z in (0.45, 1.6):
+        parts.append(box("hinge", (0.16, 0.03, 0.07), (-0.55, -0.03, z), "MI_SteelDark", bevel=0.004))
+    parts.append(box("handle", (0.03, 0.06, 0.16), (0.5, -0.05, 1.0), "MI_SteelDark", bevel=0.005))
+    finish("SM_Build_WoodDoor", parts)
+
+
 def hammer():
     """Lies flat, handle along X."""
     empty_scene()
@@ -261,4 +284,5 @@ wall_with_opening("SM_Build_WoodWindowWall", 1.2, 1.0, 1.0)
 wood_roof()
 storage_chest()
 workbench()
+wood_door()
 hammer()

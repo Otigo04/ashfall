@@ -743,6 +743,89 @@ static FAutoConsoleCommandWithWorldAndArgs CmdDebugDismantleRpc(
 		}
 	}));
 
+// Ashfall.DebugDoor [Toggle|Open|Shut]: lists the door leaves with their state and whether the navmesh is walkable at their middle;
+// with an argument every door gets it (server only, no reach checks).
+// Ashfall.DebugUsePiece <PlayerIndex> <X> <Y> <Z>: the player presses E on the built piece nearest to the spot. A client sends the real
+// request (Server_Interact) as its local player and ignores the index; the server runs the same checks as for a key press.
+static FAutoConsoleCommandWithWorldAndArgs CmdDebugUsePiece(
+	TEXT("Ashfall.DebugUsePiece"), TEXT("Ashfall.DebugUsePiece <PlayerIndex> <X> <Y> <Z>: E on the nearest built piece (a client uses its own player)."),
+	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+	{
+		if (!World || Args.Num() < 4)
+		{
+			return;
+		}
+		const bool bClient = World->GetNetMode() == NM_Client;
+		const FVector From(FCString::Atof(*Args[1]), FCString::Atof(*Args[2]), FCString::Atof(*Args[3]));
+		AAshfallBuildPiece* Nearest = nullptr;
+		float Best = MAX_flt;
+		for (TActorIterator<AAshfallBuildPiece> It(World); It; ++It)
+		{
+			const float Away = FVector::Dist(It->GetNearestPoint(From), From);
+			if (It->IsStanding() && Away < Best)
+			{
+				Best = Away;
+				Nearest = *It;
+			}
+		}
+		if (!Nearest)
+		{
+			return;
+		}
+		if (bClient)
+		{
+			if (AAshfallPlayerController* Player = Cast<AAshfallPlayerController>(World->GetFirstPlayerController()))
+			{
+				UE_LOG(LogAshfall, Display, TEXT("DebugUsePiece: %s sends E for %s"), *GetNameSafe(Player), *Nearest->GetName());
+				Player->Server_Interact(Nearest);
+			}
+			return;
+		}
+		const UAshfallBuildingComponent* Building = BuildingOfPlayer(World, FCString::Atoi(*Args[0]));
+		APawn* Body = Building ? Cast<APawn>(Building->GetOwner()) : nullptr;
+		if (Body && IAshfallInteractable::Execute_CanInteract(Nearest, Body))
+		{
+			UE_LOG(LogAshfall, Display, TEXT("DebugUsePiece: %s uses %s"), *Body->GetName(), *Nearest->GetName());
+			IAshfallInteractable::Execute_Interact(Nearest, Body);
+		}
+	}));
+
+static FAutoConsoleCommandWithWorldAndArgs CmdDebugDoor(
+	TEXT("Ashfall.DebugDoor"), TEXT("Ashfall.DebugDoor [Toggle|Open|Shut]: lists the door leaves; with an argument swings all of them (server only)."),
+	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+	{
+		if (!World)
+		{
+			return;
+		}
+		const UNavigationSystemV1* Navigation = FNavigationSystem::GetCurrent<UNavigationSystemV1>(World);
+		int32 Count = 0;
+		for (TActorIterator<AAshfallBuildPiece> It(World); It; ++It)
+		{
+			if (!It->IsDoor())
+			{
+				continue;
+			}
+			++Count;
+			if (Args.Num() > 0 && World->GetNetMode() != NM_Client)
+			{
+				const bool bWantOpen = Args[0].Equals(TEXT("Open"), ESearchCase::IgnoreCase);
+				const bool bWantShut = Args[0].Equals(TEXT("Shut"), ESearchCase::IgnoreCase);
+				if ((!bWantOpen && !bWantShut) || bWantOpen != It->IsOpen())
+				{
+					It->ToggleDoor(nullptr);
+				}
+			}
+			FNavLocation Spot;
+			const bool bWalkable = Navigation && Navigation->ProjectPointToNavigation(It->GetActorLocation() + FVector(0.f, 0.f, 20.f), Spot, FVector(10.f, 10.f, 60.f));
+			UE_LOG(LogAshfall, Display, TEXT("Door nav: %s"), *It->DescribeNav());
+			UE_LOG(LogAshfall, Display, TEXT("Door %s at %s: %s, breakable %s, walkable in the doorway: %s, mesh at %s"), *It->GetName(), *It->GetActorLocation().ToCompactString(),
+				It->IsOpen() ? TEXT("open") : TEXT("shut"), It->IsBreakable() ? TEXT("yes") : TEXT("no"), bWalkable ? TEXT("yes") : TEXT("no"),
+				*It->GetNearestPoint(It->GetActorLocation() + FVector(0.f, 0.f, 100.f)).ToCompactString());
+		}
+		UE_LOG(LogAshfall, Display, TEXT("Door: %d doors"), Count);
+	}));
+
 static FAutoConsoleCommandWithWorldAndArgs CmdDebugStation(
 	TEXT("Ashfall.DebugStation"), TEXT("Ashfall.DebugStation <Tag> <X> <Y> <Z> <RadiusCm>: is a built station of that kind near the spot? (e.g. Station.Workbench)"),
 	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)

@@ -41,6 +41,7 @@ namespace AshfallNoise
 	FGameplayTag FootstepSprint() { return Named(TEXT("Noise.Footstep.Sprint")); }
 	FGameplayTag ItemDrop() { return Named(TEXT("Noise.Item.Drop")); }
 	FGameplayTag Hammer() { return Named(TEXT("Noise.Hammer")); }
+	FGameplayTag Door() { return Named(TEXT("Noise.Door")); }
 
 	void Report(const UObject* WorldContext, const FVector& Location, const FGameplayTag& Kind, AActor* Source, float LoudnessScale)
 	{

@@ -66,6 +66,7 @@ void AAshfallBarricadeSlot::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>
 	DOREPLIFETIME(AAshfallBarricadeSlot, Definition);
 	DOREPLIFETIME(AAshfallBarricadeSlot, OpeningSizeCm);
 	DOREPLIFETIME(AAshfallBarricadeSlot, LayerCount);
+	DOREPLIFETIME(AAshfallBarricadeSlot, bDoorHere);
 	DOREPLIFETIME(AAshfallBarricadeSlot, WorkKind);
 	DOREPLIFETIME(AAshfallBarricadeSlot, Worker);
 	DOREPLIFETIME(AAshfallBarricadeSlot, WorkEndsAt);
@@ -191,9 +192,31 @@ const APawn* AAshfallBarricadeSlot::LocalViewer() const
 
 // ---------------------------------------------------------------- IAshfallInteractable
 
+void AAshfallBarricadeSlot::SetDoorHere(bool bHere)
+{
+	if (!HasAuthority() || bDoorHere == bHere)
+	{
+		return;
+	}
+	if (bHere && WorkKind != EAshfallBarricadeWork::None)
+	{
+		CancelWork(FText::GetEmpty());
+	}
+	FlushNetDormancy();
+	bDoorHere = bHere;
+	OnRep_Door();
+	ForceNetUpdate();
+}
+
+void AAshfallBarricadeSlot::OnRep_Door()
+{
+	// the door is what one aims at now, not the opening
+	AimBox->SetCollisionEnabled(bDoorHere ? ECollisionEnabled::NoCollision : ECollisionEnabled::QueryOnly);
+}
+
 FText AAshfallBarricadeSlot::GetInteractionPrompt_Implementation() const
 {
-	if (!Definition || GetMaxLayers() == 0)
+	if (!Definition || GetMaxLayers() == 0 || bDoorHere)
 	{
 		return FText::GetEmpty();
 	}
@@ -220,7 +243,7 @@ FText AAshfallBarricadeSlot::GetInteractionPrompt_Implementation() const
 
 bool AAshfallBarricadeSlot::CanInteract_Implementation(const APawn* Interactor) const
 {
-	if (!Definition || !IsValid(Interactor))
+	if (!Definition || !IsValid(Interactor) || bDoorHere)
 	{
 		return false;
 	}
@@ -333,6 +356,10 @@ FText AAshfallBarricadeSlot::RefuseReason(const APawn* Who, EAshfallBarricadeWor
 	if (!Who || (Health && (Health->IsDead() || Health->IsDowned())))
 	{
 		return LOCTEXT("NotNow", "You cannot do that now");
+	}
+	if (bDoorHere)
+	{
+		return LOCTEXT("DoorInTheWay", "A door is in the way");
 	}
 	if (Worker && Worker != Who)
 	{

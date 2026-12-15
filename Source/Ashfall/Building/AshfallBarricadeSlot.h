@@ -53,6 +53,10 @@ public:
 	int32 GetMaxLayers() const;
 	EAshfallBarricadeWork GetWorkKind() const { return WorkKind; }
 
+	/** Server: a door leaf stands in this opening (it takes the aim and the room of the boards). */
+	void SetDoorHere(bool bHere);
+	bool HasDoor() const { return bDoorHere; }
+
 	/** Server, right after a deferred spawn: which boards fit this opening and how big it is (a wall piece brings its own openings). */
 	void InitOpening(UAshfallBarricadeDefinition* InDefinition, const FVector2D& InSizeCm);
 
@@ -108,6 +112,8 @@ private:
 	UPROPERTY(Replicated) double WorkEndsAt = 0.0;
 	UPROPERTY(Replicated) float WorkSeconds = 0.f;
 
+	UPROPERTY(ReplicatedUsing = OnRep_Door) bool bDoorHere = false;
+	UFUNCTION() void OnRep_Door();
 	UFUNCTION() void OnRep_LayerCount();
 	UFUNCTION() void OnRep_Setup();
 

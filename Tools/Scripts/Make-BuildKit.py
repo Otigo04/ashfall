@@ -183,7 +183,10 @@ for name in ("DA_BuildPiece_WoodFloor", "DA_BuildPiece_WoodWall"):
 
 offers_top = [socket(TOP, 0, 0, 300, 90), socket(TOP, 0, 0, 300, -90)]   # a roof can lie on either side of the wall top
 wall_attach = [socket(EDGE, 0, 0, 0, 90), socket(EDGE, 0, 0, 0, -90)]
-piece("DA_BuildPiece_WoodDoorway", "Wooden doorway", doorway_mesh, 4, 2, 400.0, offers_top, wall_attach, True, [], 6.0,
+DOOR = unreal.AshfallSocketKind.DOOR_FRAME
+# the door leaf (Make-BaseKit.py) joins the doorway at the middle of its underside, on either face
+offers_door = [socket(DOOR, 0, 0, 0, 90), socket(DOOR, 0, 0, 0, -90)]
+piece("DA_BuildPiece_WoodDoorway", "Wooden doorway", doorway_mesh, 4, 2, 400.0, offers_top + offers_door, wall_attach, True, [], 6.0,
       openings=[opening(BUILD_DIR + "/DA_Barricade_Door", 0.0, 130.0, 210.0)], zombies_break=False)
 piece("DA_BuildPiece_WoodWindowWall", "Wooden window wall", window_mesh, 4, 2, 400.0, offers_top, wall_attach, True, [], 6.0,
       openings=[opening(BUILD_DIR + "/DA_Barricade_Window", 100.0, 120.0, 100.0)], zombies_break=False)
