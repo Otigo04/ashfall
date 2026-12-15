@@ -137,6 +137,19 @@ struct FAshfallSavedEnemy
 	UPROPERTY(SaveGame) float Health = 0.f;
 };
 
+/** An actor that implements IAshfallSaveable: its class, place and the bytes of its SaveGame properties. */
+USTRUCT()
+struct FAshfallSavedActor
+{
+	GENERATED_BODY()
+
+	UPROPERTY(SaveGame) FSoftClassPath Class;
+	/** Not None: placed in the level (found again by name); None: spawned during play. */
+	UPROPERTY(SaveGame) FName LevelName = NAME_None;
+	UPROPERTY(SaveGame) FTransform Transform;
+	UPROPERTY(SaveGame) TArray<uint8> Data;
+};
+
 /** The save slot: data only. Written and read by UAshfallSaveSubsystem (host only). */
 UCLASS()
 class ASHFALL_API UAshfallSaveGame : public USaveGame
@@ -161,6 +174,9 @@ public:
 	UPROPERTY(SaveGame) TArray<FAshfallSavedPopulation> Populations;
 	UPROPERTY(SaveGame) TArray<FAshfallSavedZombie> Zombies;
 	UPROPERTY(SaveGame) TArray<FAshfallSavedEnemy> Enemies;
+	/** Actors that implement IAshfallSaveable. bHasActors tells a save that knew this section from an older one. */
+	UPROPERTY(SaveGame) bool bHasActors = false;
+	UPROPERTY(SaveGame) TArray<FAshfallSavedActor> Actors;
 	UPROPERTY(SaveGame) float TimeOfDayHours = 14.f;
 	/** Gameplay tag name, empty = leave the weather as it starts. */
 	UPROPERTY(SaveGame) FName Weather = NAME_None;

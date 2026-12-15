@@ -19,6 +19,10 @@
 #include "Inventory/AshfallItemPickup.h"
 #include "Inventory/AshfallLootContainer.h"
 #include "EngineUtils.h"
+#include "Save/AshfallSaveable.h"
+#include "Serialization/MemoryReader.h"
+#include "Serialization/MemoryWriter.h"
+#include "Serialization/ObjectAndNameAsStringProxyArchive.h"
 #include "AI/AshfallEnemyCharacter.h"
 #include "Zombie/AshfallZombieCharacter.h"
 #include "Zombie/AshfallZombieDefinition.h"
@@ -120,11 +124,19 @@ void UAshfallSaveSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
 	TearDownHandle = FWorldDelegates::OnWorldBeginTearDown.AddUObject(this, &UAshfallSaveSubsystem::OnTearDown);
+	if (UWorld* World = GetWorld())
+	{
+		SpawnHandle = World->AddOnActorSpawnedHandler(FOnActorSpawned::FDelegate::CreateUObject(this, &UAshfallSaveSubsystem::OnActorSpawned));
+	}
 }
 
 void UAshfallSaveSubsystem::Deinitialize()
 {
 	FWorldDelegates::OnWorldBeginTearDown.Remove(TearDownHandle);
+	if (UWorld* World = GetWorld())
+	{
+		World->RemoveOnActorSpawnedHandler(SpawnHandle);
+	}
 	Super::Deinitialize();
 }
 
@@ -151,6 +163,14 @@ void UAshfallSaveSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 				}
 			}),
 			Minutes * 60.f, true);
+	}
+}
+
+void UAshfallSaveSubsystem::OnActorSpawned(AActor* Actor)
+{
+	if (Actor && Cast<IAshfallSaveable>(Actor))
+	{
+		SpawnedSaveables.Add(Actor);
 	}
 }
 
@@ -213,7 +233,7 @@ FString UAshfallSaveSubsystem::Describe() const
 		Players += FString::Printf(TEXT("%s%s %s %d items"), Players.IsEmpty() ? TEXT("") : TEXT(", "), *Pair.Key, Pair.Value.bAlive ? TEXT("alive") : TEXT("dead"), Pair.Value.Items.Num());
 	}
 	return FString::Printf(TEXT("saved %s, level %s, players: %s; world: %s"), *Save->SavedAt.ToString(), *Save->MapName, Players.IsEmpty() ? TEXT("none") : *Players,
-		Save->bHasWorld ? *FString::Printf(TEXT("%d pieces, %d boards, %d containers, %d items on the ground, %d zombies, %d enemies, %.1f h"), Save->Pieces.Num(), Save->Slots.Num(), Save->Containers.Num(), Save->Pickups.Num(), Save->Zombies.Num(), Save->Enemies.Num(), Save->TimeOfDayHours) : TEXT("not saved"));
+		Save->bHasWorld ? *FString::Printf(TEXT("%d pieces, %d boards, %d containers, %d items on the ground, %d zombies, %d enemies, %d other actors, %.1f h"), Save->Pieces.Num(), Save->Slots.Num(), Save->Containers.Num(), Save->Pickups.Num(), Save->Zombies.Num(), Save->Enemies.Num(), Save->Actors.Num(), Save->TimeOfDayHours) : TEXT("not saved"));
 }
 
 bool UAshfallSaveSubsystem::SaveNow(const TCHAR* Reason)
@@ -462,6 +482,7 @@ void UAshfallSaveSubsystem::CaptureWorld(UAshfallSaveGame& Into) const
 		Into.QuestStage = State->GetSharedQuestStage();
 	}
 	Into.bHasWorld = true;
+	CaptureActors(Into);
 }
 
 void UAshfallSaveSubsystem::RestoreWorld()
@@ -691,10 +712,138 @@ void UAshfallSaveSubsystem::RestoreWorld()
 		}
 		State->SetSharedQuestStage(Save->QuestStage);
 	}
+	RestoreActors();
 	UE_LOG(LogAshfall, Log, TEXT("Save: zombies: %d alive, %d populations; enemies: %d alive; time %.1f h, quest stage %d."),
 		Save->Zombies.Num(), Save->Populations.Num(), Save->Enemies.Num(), Save->TimeOfDayHours, Save->QuestStage);
 	UE_LOG(LogAshfall, Log, TEXT("Save: world restored: %d pieces (%d built), %d boards entries, %d containers, %d items on the ground."),
 		Save->Pieces.Num(), Spawned, Save->Slots.Num(), Save->Containers.Num(), Save->Pickups.Num());
+}
+
+// ---------------------------------------------------------------- actors with IAshfallSaveable
+
+namespace
+{
+	/** The properties marked SaveGame, then whatever the actor adds by itself. */
+	void ActorToBytes(AActor* Actor, TArray<uint8>& Bytes)
+	{
+		FMemoryWriter Writer(Bytes, true);
+		FObjectAndNameAsStringProxyArchive Ar(Writer, false);
+		Ar.ArIsSaveGame = true;
+		Actor->Serialize(Ar);
+		if (IAshfallSaveable* Saveable = Cast<IAshfallSaveable>(Actor))
+		{
+			Saveable->SaveExtra(Ar);
+		}
+	}
+
+	void BytesToActor(AActor* Actor, const TArray<uint8>& Bytes)
+	{
+		FMemoryReader Reader(Bytes, true);
+		FObjectAndNameAsStringProxyArchive Ar(Reader, true);
+		Ar.ArIsSaveGame = true;
+		Actor->Serialize(Ar);
+		if (IAshfallSaveable* Saveable = Cast<IAshfallSaveable>(Actor))
+		{
+			Saveable->LoadExtra(Ar);
+		}
+	}
+}
+
+void UAshfallSaveSubsystem::CaptureActors(UAshfallSaveGame& Into) const
+{
+	Into.Actors.Reset();
+	for (TActorIterator<AActor> It(GetWorld()); It; ++It)
+	{
+		IAshfallSaveable* Saveable = Cast<IAshfallSaveable>(*It);
+		if (!Saveable || !IsValid(*It) || !Saveable->ShouldBeSaved())
+		{
+			continue;
+		}
+		FAshfallSavedActor Saved;
+		Saved.Class = FSoftClassPath(It->GetClass());
+		Saved.LevelName = SpawnedSaveables.Contains(*It) ? FName(NAME_None) : It->GetFName();
+		Saved.Transform = It->GetActorTransform();
+		ActorToBytes(*It, Saved.Data);
+		Into.Actors.Add(MoveTemp(Saved));
+	}
+	Into.bHasActors = true;
+}
+
+void UAshfallSaveSubsystem::RestoreActors()
+{
+	UWorld* World = GetWorld();
+	if (!Save || !Save->bHasActors || !World)
+	{
+		return;
+	}
+	TSet<UClass*> SavedClasses;
+	for (const FAshfallSavedActor& Saved : Save->Actors)
+	{
+		if (UClass* Class = Saved.Class.ResolveClass())
+		{
+			SavedClasses.Add(Class);
+		}
+	}
+	// the actors that this world made by itself at its start are replaced by the saved ones (only of the classes the save knows)
+	TMap<FName, AActor*> InLevel;
+	for (TActorIterator<AActor> It(World); It; ++It)
+	{
+		if (!Cast<IAshfallSaveable>(*It))
+		{
+			continue;
+		}
+		if (SpawnedSaveables.Contains(*It))
+		{
+			if (SavedClasses.Contains(It->GetClass()))
+			{
+				It->Destroy();
+			}
+		}
+		else
+		{
+			InLevel.Add(It->GetFName(), *It);
+		}
+	}
+	int32 Made = 0;
+	int32 Found = 0;
+	for (const FAshfallSavedActor& Saved : Save->Actors)
+	{
+		if (!Saved.LevelName.IsNone())
+		{
+			if (AActor** Actor = InLevel.Find(Saved.LevelName))
+			{
+				BytesToActor(*Actor, Saved.Data);
+				Cast<IAshfallSaveable>(*Actor)->OnLoadedFromSave();
+				InLevel.Remove(Saved.LevelName);
+				++Found;
+			}
+			continue;
+		}
+		UClass* Class = Saved.Class.ResolveClass();
+		if (!Class)
+		{
+			UE_LOG(LogAshfall, Warning, TEXT("Save: actor class %s cannot be loaded, skipped."), *Saved.Class.ToString());
+			continue;
+		}
+		if (AActor* Actor = World->SpawnActorDeferred<AActor>(Class, Saved.Transform, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn))
+		{
+			BytesToActor(Actor, Saved.Data);
+			Actor->FinishSpawning(Saved.Transform);
+			if (IAshfallSaveable* Saveable = Cast<IAshfallSaveable>(Actor))
+			{
+				Saveable->OnLoadedFromSave();
+			}
+			++Made;
+		}
+	}
+	for (const TPair<FName, AActor*>& Left : InLevel)
+	{
+		if (Cast<IAshfallSaveable>(Left.Value)->RemoveWhenMissingFromSave())
+		{
+			Left.Value->Destroy();
+		}
+	}
+	UE_LOG(LogAshfall, Log, TEXT("Save: %d saveable actors found in the level, %d spawned again."), Found, Made);
 }
 
 // ---------------------------------------------------------------- profiles
@@ -992,6 +1141,10 @@ static FAutoConsoleCommandWithWorld CmdDumpWorld(
 		}
 		UE_LOG(LogAshfall, Display, TEXT("DumpWorld: %d zombies alive, %d populations planned (%d places), %d enemies alive, time %.2f h, weather %s, quest stage %d"), Now->Zombies.Num(), Now->Populations.Num(),
 			[&Now]() { int32 N = 0; for (const FAshfallSavedPopulation& P : Now->Populations) { N += P.Floors.Num(); } return N; }(), Now->Enemies.Num(), Now->TimeOfDayHours, *Now->Weather.ToString(), Now->QuestStage);
+		for (const FAshfallSavedActor& A : Now->Actors)
+		{
+			UE_LOG(LogAshfall, Display, TEXT("DumpWorld: saveable %s %s at %s, %d bytes"), *A.Class.GetAssetName(), A.LevelName.IsNone() ? TEXT("(spawned)") : *A.LevelName.ToString(), *A.Transform.GetLocation().ToCompactString(), A.Data.Num());
+		}
 		for (const FAshfallSavedZombie& Z : Now->Zombies)
 		{
 			UE_LOG(LogAshfall, Display, TEXT("DumpWorld: zombie %s at %s health %.0f"), *FPaths::GetBaseFilename(Z.Definition.ToString()), *Z.Floor.ToCompactString(), Z.Health);

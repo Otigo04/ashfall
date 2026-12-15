@@ -53,6 +53,24 @@ Der Host speichert die Welt und jeden Spieler; beim nächsten Start geht es weit
   - **Geprüft (Konsole, Host + 1 Client, zwei Prozess-Läufe):** Host und Client bekommen Sachen, Hunger, Durst, speichern; beide Prozesse beendet; neu gestartet, Client tritt wieder bei (neue zufällige Netz-ID): bekommt als `Survivor2` seinen Rucksack (4+2 Bretter, 3 Nägel) und Hunger 55 zurück, Host seinen Hammer. Gruppen-Tod: Datei danach weg.
   - **Nicht geprüft:** 4 Spieler, Steam-IDs, Meldung auf dem Bildschirm von Hand.
 
+### Neue Systeme speichern: `IAshfallSaveable` (gebaut 2026-12-15)
+
+**Regel (Definition of Done jedes Meilensteins):** Hat ein neues System Zustand, der einen Neustart überleben muss, wird er angeschlossen. Sonst geht er beim Laden verloren.
+
+So geht es für einen Actor (Beispiel: `AAshfallSaveProbe`):
+1. Von `IAshfallSaveable` (`Save/AshfallSaveable.h`) erben.
+2. Alles, was bleiben soll, als `UPROPERTY(SaveGame)` markieren. Mehr ist meist nicht nötig. Asset-Verweise (`DA_...`) kommen als derselbe Asset zurück.
+3. Was keine Eigenschaft ist (Zustand einer Komponente): `SaveExtra` / `LoadExtra` überschreiben (gleiche Reihenfolge schreiben und lesen).
+4. Visuals oder Timer neu aufbauen: `OnLoadedFromSave()` (läuft, wenn alles gelesen ist und der Actor Play begonnen hat; `BeginPlay` sieht für gespawnte Actors schon die geladenen Werte).
+5. Ein im Level gesetzter Actor wird über seinen Namen gefunden. Soll er verschwinden, wenn er im Stand fehlt (aufgehoben, zerstört): `RemoveWhenMissingFromSave()` gibt `true` zurück.
+6. Der Actor muss allein über seine Klasse spawnbar sein.
+
+Prüfen: `Ashfall.DumpWorld` zeigt `saveable ...`-Zeilen; zwei Läufe (speichern, Prozess beenden, neu starten) wie bei M7b.
+
+**Nicht über das Interface gelaufen** (eigener Code, weil mehr als Eigenschaften): Bauteile samt Stützen, Bretter, Container, Pickups, Zombies, Gegner, Uhr, Spielerprofile. Das bleibt so; neue Systeme sollen das Interface benutzen.
+
+**Geprüft (Konsole):** `AAshfallSaveProbe` (zwei Stück, Zahl, Text, Asset-Verweis, `SaveExtra`-Wert, eine nicht markierte Eigenschaft): nach Neustart gleiche Werte, die nicht markierte Eigenschaft ist wieder 0, `OnLoadedFromSave` lief. Debug: `Ashfall.DebugProbe`.
+
 ### Abnahme für Orhan (im Editor, ein Spieler)
 
 1. Im Editor mit `L_Test_Warehouse` spielen. Ein paar Bretter und Nägel aufheben, einen Boden und eine Truhe bauen, Bretter in die Truhe legen, ein Item fallen lassen.

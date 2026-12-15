@@ -47,6 +47,8 @@ public:
 	const UAshfallSaveGame* GetLoadedSave() const { return Save; }
 	/** Reads the world (pieces, boards, containers, items on the ground) into the save. */
 	void CaptureWorld(UAshfallSaveGame& Into) const;
+	/** Reads the actors that implement IAshfallSaveable. */
+	void CaptureActors(UAshfallSaveGame& Into) const;
 	/** What would be saved for this player right now. */
 	FAshfallPlayerProfile CaptureProfile(const AController* Player) const;
 	/** Writes what the save holds, for logs. */
@@ -58,6 +60,8 @@ private:
 	/** Puts the saved world back; runs once when the world has started play. */
 	void RestoreWorld();
 	bool ApplyProfile(APlayerController* Player, const FAshfallPlayerProfile& Profile);
+	void RestoreActors();
+	void OnActorSpawned(AActor* Actor);
 	void TryRestore(TWeakObjectPtr<APlayerController> Player, int32 Attempt);
 	void OnTearDown(UWorld* InWorld);
 	void Tell(const FText& Message) const;
@@ -68,6 +72,9 @@ private:
 	TSet<TWeakObjectPtr<const AController>> WaitingForProfile;
 	/** After the group was wiped nothing is written any more (the world is being thrown away). */
 	bool bWritesBlocked = false;
+	/** Actors with IAshfallSaveable that were spawned during play (the others were placed in the level). */
+	TSet<TWeakObjectPtr<AActor>> SpawnedSaveables;
+	FDelegateHandle SpawnHandle;
 	FTimerHandle AutosaveTimer;
 	FDelegateHandle TearDownHandle;
 };
