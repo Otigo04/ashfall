@@ -20,6 +20,7 @@ enum class EAshfallBuildCheck : uint8
 	NoFloor,
 	Blocked,
 	NoSight,
+	NoSupport,
 };
 
 /**
@@ -48,6 +49,9 @@ public:
 	void RequestPlace();
 
 	const UAshfallBuildPieceDefinition* GetSelected() const;
+	void SelectPiece(int32 Index) { Selected = Index; }
+	/** Where the piece would stand if the player aimed at Wanted: pulled onto a socket or snap point near it. */
+	FTransform SnapToNeighbours(const UAshfallBuildPieceDefinition& Piece, const FTransform& Wanted) const;
 	/** What the preview says right now. */
 	EAshfallBuildCheck GetPreviewCheck() const { return PreviewCheck; }
 	/** Where the preview stands and what it says, for logs. */
@@ -79,7 +83,8 @@ private:
 
 	bool CanOwnerAct() const;
 	void UpdatePreview();
-	FTransform SnapToNeighbours(const UAshfallBuildPieceDefinition& Piece, const FTransform& Wanted) const;
+	/** Finds the socket pairing that puts Piece closest to Wanted (planar, within MaxCm). Fills OutSnapped with where and how it then stands. */
+	bool FindSocketSnap(const UAshfallBuildPieceDefinition& Piece, const FTransform& Wanted, float MaxCm, FTransform& OutSnapped) const;
 	void ShowGhost();
 	void TakeCost(const UAshfallBuildPieceDefinition& Piece);
 };

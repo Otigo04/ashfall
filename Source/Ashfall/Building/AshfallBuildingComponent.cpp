@@ -26,7 +26,6 @@ namespace
 {
 	/** A floor is at least this level (Z of its normal) and at most this far above or below the piece's underside. */
 	constexpr float MinFloorNormalZ = 0.9f;
-	constexpr float FloorToleranceCm = 6.f;
 	/** The space test starts this far above the underside, so the floor itself does not count. */
 	constexpr float FloorGapCm = 5.f;
 	/** How far above or below the feet of the builder a piece may stand. */
@@ -149,8 +148,69 @@ void UAshfallBuildingComponent::UpdatePreview()
 	ShowGhost();
 }
 
+bool UAshfallBuildingComponent::FindSocketSnap(const UAshfallBuildPieceDefinition& Piece, const FTransform& Wanted, float MaxCm, FTransform& OutSnapped) const
+{
+	if (Piece.Attaches.IsEmpty() || !Piece.Mesh)
+	{
+		return false;
+	}
+	TArray<FOverlapResult> Near;
+	GetWorld()->OverlapMultiByObjectType(Near, Wanted.GetLocation(), FQuat::Identity, FCollisionObjectQueryParams(ASHFALL_OBJECT_BUILDPIECE),
+		FCollisionShape::MakeSphere(MaxCm + Piece.Mesh->GetBounds().SphereRadius * 2.f));
+
+	bool bFound = false;
+	float BestCost = MAX_flt;
+	for (const FOverlapResult& Result : Near)
+	{
+		const AAshfallBuildPiece* Other = Cast<AAshfallBuildPiece>(Result.GetActor());
+		if (!Other || !Other->GetDefinition())
+		{
+			continue;
+		}
+		const FTransform OtherAt = Other->GetActorTransform();
+		for (const FAshfallBuildSocket& Offer : Other->GetDefinition()->Offers)
+		{
+			const FVector OfferAt = OtherAt.TransformPosition(Offer.LocationCm);
+			const float OfferAngle = OtherAt.Rotator().Yaw + Offer.AngleDegrees;
+			for (const FAshfallBuildSocket& Mine : Piece.Attaches)
+			{
+				if (Mine.Kind != Offer.Kind)
+				{
+					continue;
+				}
+				// the two sockets face each other
+				const float Yaw = FRotator::NormalizeAxis(OfferAngle + 180.f - Mine.AngleDegrees);
+				const FTransform Turned(FRotator(0.f, Yaw, 0.f));
+				const FVector Spot = OfferAt - Turned.TransformVector(Mine.LocationCm);
+				const float Away = FVector::Dist2D(Spot, Wanted.GetLocation());
+				// of two ways to join at the same spot (a wall has two sides) the one closer to the wanted turn wins
+				const float Cost = Away + 0.01f * FMath::Abs(FRotator::NormalizeAxis(Yaw - Wanted.Rotator().Yaw));
+				if (Away <= MaxCm && Cost < BestCost)
+				{
+					BestCost = Cost;
+					OutSnapped = FTransform(FRotator(0.f, Yaw, 0.f), Spot);
+					bFound = true;
+				}
+			}
+		}
+	}
+	return bFound;
+}
+
 FTransform UAshfallBuildingComponent::SnapToNeighbours(const UAshfallBuildPieceDefinition& Piece, const FTransform& Wanted) const
 {
+	if (!Piece.Attaches.IsEmpty())
+	{
+		FTransform Joined;
+		if (FindSocketSnap(Piece, Wanted, UAshfallBuildSettings::Get()->SocketSnapDistanceCm, Joined))
+		{
+			return Joined;
+		}
+		if (Piece.bMustAttach)
+		{
+			return Wanted;
+		}
+	}
 	const float Reach = UAshfallBuildSettings::Get()->SnapDistanceCm;
 	if (Piece.SnapPointsCm.IsEmpty() || Reach <= 0.f || !Piece.Mesh)
 	{
@@ -296,15 +356,32 @@ EAshfallBuildCheck UAshfallBuildingComponent::Check(const UAshfallBuildPieceDefi
 	const FBoxSphereBounds Bounds = Piece->Mesh->GetBounds();
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(AshfallBuildCheck), false);
 
-	// floor under the middle and under both ends
+	// joined to a standing piece: one of its sockets sits on an offered socket of the same kind, facing it
+	bool bAttached = false;
+	FTransform Joined;
+	if (FindSocketSnap(*Piece, Where, Settings->AttachToleranceCm, Joined))
+	{
+		bAttached = FVector::Dist(Joined.GetLocation(), At) <= Settings->AttachToleranceCm
+			&& FMath::Abs(FRotator::NormalizeAxis(Joined.Rotator().Yaw - Where.Rotator().Yaw)) <= Settings->AttachYawToleranceDegrees;
+	}
+	if (Piece->bMustAttach && !bAttached)
+	{
+		return EAshfallBuildCheck::NoSupport;
+	}
+
+	// otherwise it stands on the ground: solid floor under the middle and under the ends
 	TArray<FVector> Feet = { FVector::ZeroVector };
-	Feet.Append(Piece->SnapPointsCm);
+	Feet.Append(Piece->GroundPointsCm.IsEmpty() ? Piece->SnapPointsCm : Piece->GroundPointsCm);
 	for (const FVector& Point : Feet)
 	{
+		if (bAttached)
+		{
+			break;
+		}
 		const FVector Under = Where.TransformPosition(FVector(Point.X * 0.9f, Point.Y * 0.9f, 0.f));
 		FHitResult Floor;
-		if (!GetWorld()->LineTraceSingleByChannel(Floor, Under + FVector(0.f, 0.f, FloorToleranceCm + FloorGapCm),
-				Under - FVector(0.f, 0.f, FloorToleranceCm), ECC_Visibility, Params)
+		if (!GetWorld()->LineTraceSingleByChannel(Floor, Under + FVector(0.f, 0.f, Piece->GroundToleranceCm + FloorGapCm),
+				Under - FVector(0.f, 0.f, Piece->GroundToleranceCm), ECC_Visibility, Params)
 			|| Floor.ImpactNormal.Z < MinFloorNormalZ)
 		{
 			return EAshfallBuildCheck::NoFloor;
@@ -346,6 +423,7 @@ FText UAshfallBuildingComponent::Describe(EAshfallBuildCheck Check)
 	case EAshfallBuildCheck::TooFar: return LOCTEXT("TooFar", "Too far away");
 	case EAshfallBuildCheck::NoFloor: return LOCTEXT("NoFloor", "No solid floor");
 	case EAshfallBuildCheck::Blocked: return LOCTEXT("Blocked", "Something is in the way");
+	case EAshfallBuildCheck::NoSupport: return LOCTEXT("NoSupport", "It has to join a floor or a wall");
 	case EAshfallBuildCheck::NoSight: return LOCTEXT("NoSight", "You cannot see that spot");
 	default: return FText::GetEmpty();
 	}
@@ -443,7 +521,7 @@ namespace
 }
 
 static FAutoConsoleCommandWithWorldAndArgs CmdDebugBuild(
-	TEXT("Ashfall.DebugBuild"), TEXT("Ashfall.DebugBuild <PlayerIndex> <X> <Y> <Yaw>: the player builds the first piece there (server only, all rules apply)."),
+	TEXT("Ashfall.DebugBuild"), TEXT("Ashfall.DebugBuild <PlayerIndex> <X> <Y> <Yaw> [PieceIndex] [ZOffsetCm] [snap]: the player builds a piece there (server only, all rules apply). With snap the spot is pulled onto a socket first, like the preview does."),
 	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
 	{
 		if (!World || World->GetNetMode() == NM_Client || Args.Num() < 4)
@@ -452,17 +530,28 @@ static FAutoConsoleCommandWithWorldAndArgs CmdDebugBuild(
 		}
 		UAshfallBuildingComponent* Building = BuildingOfPlayer(World, FCString::Atoi(*Args[0]));
 		const APawn* Body = Building ? Cast<APawn>(Building->GetOwner()) : nullptr;
+		if (Building && Args.Num() > 4)
+		{
+			Building->SelectPiece(FCString::Atoi(*Args[4]));
+		}
 		const UAshfallBuildPieceDefinition* Piece = Building ? Building->GetSelected() : nullptr;
 		if (!Body || !Piece)
 		{
 			UE_LOG(LogAshfall, Warning, TEXT("DebugBuild: no player or no piece."));
 			return;
 		}
-		const FVector At(FCString::Atof(*Args[1]), FCString::Atof(*Args[2]), Body->GetActorLocation().Z - Body->GetSimpleCollisionHalfHeight());
-		const float Yaw = FCString::Atof(*Args[3]);
-		const EAshfallBuildCheck Result = Building->Check(Piece, FTransform(FRotator(0.f, Yaw, 0.f), At));
-		UE_LOG(LogAshfall, Display, TEXT("DebugBuild: check %s"), Result == EAshfallBuildCheck::Ok ? TEXT("ok") : *UAshfallBuildingComponent::Describe(Result).ToString());
-		Building->Server_Place(const_cast<UAshfallBuildPieceDefinition*>(Piece), At, Yaw);
+		const float ZOffset = Args.Num() > 5 ? FCString::Atof(*Args[5]) : 0.f;
+		const FVector At(FCString::Atof(*Args[1]), FCString::Atof(*Args[2]), Body->GetActorLocation().Z - Body->GetSimpleCollisionHalfHeight() + ZOffset);
+		FTransform Where(FRotator(0.f, FCString::Atof(*Args[3]), 0.f), At);
+		if (Args.Num() > 6 && Args[6].Equals(TEXT("snap"), ESearchCase::IgnoreCase))
+		{
+			Where = Building->SnapToNeighbours(*Piece, Where);
+			UE_LOG(LogAshfall, Display, TEXT("DebugBuild: snapped to %s yaw %.1f"), *Where.GetLocation().ToCompactString(), Where.Rotator().Yaw);
+		}
+		const EAshfallBuildCheck Result = Building->Check(Piece, Where);
+		UE_LOG(LogAshfall, Display, TEXT("DebugBuild: %s check %s"), *GetNameSafe(Piece),
+			Result == EAshfallBuildCheck::Ok ? TEXT("ok") : *UAshfallBuildingComponent::Describe(Result).ToString());
+		Building->Server_Place(const_cast<UAshfallBuildPieceDefinition*>(Piece), Where.GetLocation(), static_cast<float>(Where.Rotator().Yaw));
 	}));
 
 static FAutoConsoleCommandWithWorld CmdDebugBuildMode(

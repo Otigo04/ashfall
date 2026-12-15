@@ -19,6 +19,31 @@ struct FAshfallBuildCost
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cost", meta = (ClampMin = "1")) int32 Count = 1;
 };
 
+/** What a socket is. A piece can only attach to an offered socket of the kind it asks for. */
+UENUM(BlueprintType)
+enum class EAshfallSocketKind : uint8
+{
+	/** The top edge of a floor: floors and walls join here. */
+	FloorEdge,
+	/** The top of a wall: roofs and walls above join here. */
+	WallTop,
+};
+
+/**
+ * A place on a piece where another piece joins. Angles are degrees around Z in the piece's own space and point away from
+ * the piece's body at that spot. Two sockets mate when they face each other: the new piece's yaw + its attach angle is
+ * the offer's world angle + 180.
+ */
+USTRUCT(BlueprintType)
+struct FAshfallBuildSocket
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Socket") EAshfallSocketKind Kind = EAshfallSocketKind::FloorEdge;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Socket") FVector LocationCm = FVector::ZeroVector;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Socket") float AngleDegrees = 0.f;
+};
+
 /** Everything about one kind of thing a player can build (DA_BuildPiece_*). A new piece is a new data asset. */
 UCLASS(BlueprintType)
 class ASHFALL_API UAshfallBuildPieceDefinition : public UPrimaryDataAsset
@@ -35,6 +60,16 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Piece", meta = (Categories = "Item")) FGameplayTag ToolTag;
 	/** Points in mesh space where another piece can join: a new piece moves so that one of its points meets one here. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Piece") TArray<FVector> SnapPointsCm;
+	/** Where other pieces can join this one (modular pieces: floor, wall, ...). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Piece|Sockets") TArray<FAshfallBuildSocket> Offers;
+	/** Where this piece joins others: its own socket meets an offered one of the same kind. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Piece|Sockets") TArray<FAshfallBuildSocket> Attaches;
+	/** On: the piece can only be built joined to another one (a wall needs a floor). Off: it may also stand on the ground. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Piece|Sockets") bool bMustAttach = false;
+	/** Points in mesh space (below the underside) that need solid ground when the piece is not attached. Empty = the snap points. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Piece|Sockets") TArray<FVector> GroundPointsCm;
+	/** How far the ground may be above or below the underside at those points (cm). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Piece|Sockets", meta = (ClampMin = "0")) float GroundToleranceCm = 6.f;
 	/** Whether the camera is pushed in by it. Off for low pieces one looks over. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Piece") bool bBlocksCamera = false;
 	/** Hit points; zombies that find it in their way beat it down. */

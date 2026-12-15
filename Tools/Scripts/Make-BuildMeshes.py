@@ -77,6 +77,41 @@ def wood_fence():
     finish("SM_Build_WoodFence", parts)
 
 
+def wood_floor():
+    """2 m x 2 m, 0.2 m thick, pivot the middle of the underside: a frame of beams under boards laid along X."""
+    empty_scene()
+    rnd = random.Random(11)
+    parts = []
+    # beams under the boards (Y direction), three of them
+    for x in (-0.90, 0.0, 0.90):
+        parts.append(box("beam", (0.16, 1.98, 0.12), (x, 0.0, 0.06), "MI_WoodDark", bevel=0.01))
+    # ten boards, 0.2 m wide, a little uneven in height
+    for i in range(10):
+        y = -0.9 + i * 0.2
+        lift = rnd.uniform(-0.004, 0.004)
+        parts.append(box("board", (1.99, 0.192, 0.08), (0.0, y, 0.16 + lift), "MI_WoodLight", bevel=0.006))
+    finish("SM_Build_WoodFloor", parts)
+
+
+def wood_wall():
+    """2 m wide (X), 0.2 m thick (Y), 3 m high, pivot the middle of the underside: posts, rails and boards."""
+    empty_scene()
+    rnd = random.Random(23)
+    parts = []
+    for x in (-0.94, 0.0, 0.94):
+        parts.append(box("post", (0.12, 0.14, 3.0), (x, 0.0, 1.5), "MI_WoodDark", bevel=0.012))
+    for z in (0.08, 1.5, 2.92):
+        parts.append(box("rail", (1.99, 0.14, 0.12), (0.0, 0.0, z), "MI_WoodDark", bevel=0.01))
+    # horizontal boards on both faces
+    for side in (-1, 1):
+        for i in range(15):
+            z = 0.1 + i * 0.2
+            tilt = math.radians(rnd.uniform(-0.4, 0.4))
+            parts.append(box("board", (1.99, 0.04, 0.185), (0.0, side * 0.08, z + rnd.uniform(-0.006, 0.006)), "MI_WoodLight",
+                             turn=(0, tilt, 0), bevel=0.006))
+    finish("SM_Build_WoodWall", parts)
+
+
 def hammer():
     """Lies flat, handle along X."""
     empty_scene()
@@ -94,4 +129,6 @@ def hammer():
 os.makedirs(EXPORT, exist_ok=True)
 os.makedirs(SOURCES, exist_ok=True)
 wood_fence()
+wood_floor()
+wood_wall()
 hammer()

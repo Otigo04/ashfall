@@ -47,6 +47,17 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Placement", meta = (ClampMin = "0"))
 	float SnapDistanceCm = 45.f;
 
+	/** A socket whose finished position is this close to where the player aims pulls the piece in (cm). */
+	UPROPERTY(Config, EditAnywhere, Category = "Placement", meta = (ClampMin = "0"))
+	float SocketSnapDistanceCm = 130.f;
+
+	/** The server accepts a piece as attached when its socket is this close to the offered one (cm) and the angle this close (degrees). */
+	UPROPERTY(Config, EditAnywhere, Category = "Placement", meta = (ClampMin = "0"))
+	float AttachToleranceCm = 8.f;
+
+	UPROPERTY(Config, EditAnywhere, Category = "Placement", meta = (ClampMin = "0"))
+	float AttachYawToleranceDegrees = 4.f;
+
 	/** How much two pieces may reach into each other, so that joints and corners fit (cm). */
 	UPROPERTY(Config, EditAnywhere, Category = "Placement", meta = (ClampMin = "0"))
 	float OverlapToleranceCm = 12.f;
