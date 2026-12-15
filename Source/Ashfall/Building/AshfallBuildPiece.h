@@ -4,6 +4,7 @@
 #include "GameFramework/Actor.h"
 #include "Building/AshfallBreakable.h"
 #include "Building/AshfallBuildPieceDefinition.h"
+#include "Player/AshfallInteractable.h"
 #include "AshfallBuildPiece.generated.h"
 
 class UStaticMeshComponent;
@@ -16,7 +17,7 @@ class UStaticMeshComponent;
  * (splinters, sound), and the blow that ends it switches it off on every machine and removes it a moment later.
  */
 UCLASS()
-class ASHFALL_API AAshfallBuildPiece : public AActor, public IAshfallBreakable
+class ASHFALL_API AAshfallBuildPiece : public AActor, public IAshfallBreakable, public IAshfallInteractable
 {
 	GENERATED_BODY()
 
@@ -41,6 +42,18 @@ public:
 	 * Called whenever a piece is gone.
 	 */
 	static void RecheckSupport(UWorld* World);
+
+	/** Server: the player starts (or, if they are already at it, stops) taking this piece down (the G key). */
+	void ToggleDismantle(APawn* Who);
+	/** The nearest point of the piece's collision, for reach checks. */
+	FVector GetNearestPoint(const FVector& From) const;
+	bool IsBeingDismantled() const { return Dismantler != nullptr; }
+
+	// IAshfallInteractable: the prompt only; E does nothing, G dismantles (see AAshfallPlayerController)
+	virtual FText GetInteractionPrompt_Implementation() const override;
+	virtual bool CanInteract_Implementation(const APawn* Interactor) const override { return false; }
+	virtual void Interact_Implementation(APawn* Interactor) override {}
+	virtual FGameplayTag GetInteractionTag_Implementation() const override;
 
 	bool IsStanding() const { return !bBroken; }
 	int32 GetSupportCount() const { return SupportedBy.Num(); }
@@ -90,4 +103,18 @@ private:
 	bool bOnGround = true;
 	bool bCollapsePending = false;
 	FTimerHandle CollapseTimer;
+
+	// dismantling: the work state is replicated for the prompt only
+	UPROPERTY(Replicated) TObjectPtr<APawn> Dismantler;
+	UPROPERTY(Replicated) double DismantleEndsAt = 0.0;
+	UPROPERTY(Replicated) float DismantleSeconds = 0.f;
+	FTimerHandle DismantleTimer;
+	FVector DismantleStart = FVector::ZeroVector;
+	double NextDismantleBlowAt = 0.0;
+
+	FText DismantleRefusal(const APawn* Who) const;
+	void CheckDismantle();
+	void StopDismantle(const FText& Reason);
+	void ClearDismantle();
+	double ServerNow() const;
 };

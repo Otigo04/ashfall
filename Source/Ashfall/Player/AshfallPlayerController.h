@@ -15,6 +15,7 @@ class UAshfallCombatHudWidget;
 class UAshfallFirearmComponent;
 class UAshfallBuildingComponent;
 class AAshfallBarricadeSlot;
+class AAshfallBuildPiece;
 struct FInputActionValue;
 
 /**
@@ -47,6 +48,10 @@ public:
 	/** Server RPC: the player presses the tear down key on a boarded up opening. The server checks everything again. */
 	UFUNCTION(Server, Reliable)
 	void Server_TearDownBarricade(AAshfallBarricadeSlot* Slot);
+
+	/** G on a built piece: starts or stops taking it down (the server checks hammer, distance and life). */
+	UFUNCTION(Server, Reliable)
+	void Server_DismantlePiece(AAshfallBuildPiece* Piece);
 
 	/** Tab. Opens the inventory screen (local player only) or closes it. */
 	void ToggleInventory();

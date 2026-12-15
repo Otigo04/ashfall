@@ -1,6 +1,7 @@
 #include "Player/AshfallPlayerController.h"
 #include "Building/AshfallBuildingComponent.h"
 #include "Building/AshfallBarricadeSlot.h"
+#include "Building/AshfallBuildPiece.h"
 
 #include "Blueprint/UserWidget.h"
 #include "Core/AshfallGameState.h"
@@ -610,7 +611,31 @@ void AAshfallPlayerController::OnTearDownPressed()
 	if (IsValid(Slot) && !Body->IsDowned())
 	{
 		Server_TearDownBarricade(Slot);
+		return;
 	}
+	AAshfallBuildPiece* Piece = Body ? Cast<AAshfallBuildPiece>(Body->GetFocusedInteractable()) : nullptr;
+	if (IsValid(Piece) && !Body->IsDowned())
+	{
+		Server_DismantlePiece(Piece);
+	}
+}
+
+void AAshfallPlayerController::Server_DismantlePiece_Implementation(AAshfallBuildPiece* Piece)
+{
+	AAshfallCharacter* Body = GetAshfallCharacter();
+	const AAshfallPlayerState* PS = GetPlayerState<AAshfallPlayerState>();
+	if (!Body || !PS || !PS->IsAlive() || !IsValid(Piece))
+	{
+		UE_LOG(LogAshfall, Warning, TEXT("Server_DismantlePiece rejected: no living pawn or no valid piece."));
+		return;
+	}
+	const float Distance = FVector::Dist(Body->GetActorLocation(), Piece->GetNearestPoint(Body->GetActorLocation()));
+	if (Distance > Body->GetInteractionMaxDistance() + InteractionLagToleranceCm)
+	{
+		UE_LOG(LogAshfall, Warning, TEXT("Server_DismantlePiece rejected: '%s' is %.0f cm from '%s'."), *GetNameSafe(Body), Distance, *Piece->GetName());
+		return;
+	}
+	Piece->ToggleDismantle(Body);
 }
 
 void AAshfallPlayerController::Server_TearDownBarricade_Implementation(AAshfallBarricadeSlot* Slot)

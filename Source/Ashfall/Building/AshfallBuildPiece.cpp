@@ -5,13 +5,21 @@
 #include "Core/AshfallCollision.h"
 #include "Core/AshfallLog.h"
 #include "Building/AshfallBuildSettings.h"
+#include "Building/AshfallBuildSupplies.h"
+#include "Combat/AshfallHealthComponent.h"
+#include "Core/AshfallNoise.h"
+#include "Player/AshfallPlayerController.h"
 
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "GameFramework/GameStateBase.h"
+#include "GameFramework/PlayerController.h"
 #include "EngineUtils.h"
 #include "TimerManager.h"
 #include "Net/UnrealNetwork.h"
+
+#define LOCTEXT_NAMESPACE "AshfallBuildPiece"
 
 namespace
 {
@@ -40,6 +48,9 @@ void AAshfallBuildPiece::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(AAshfallBuildPiece, Definition);
+	DOREPLIFETIME(AAshfallBuildPiece, Dismantler);
+	DOREPLIFETIME(AAshfallBuildPiece, DismantleEndsAt);
+	DOREPLIFETIME(AAshfallBuildPiece, DismantleSeconds);
 }
 
 void AAshfallBuildPiece::OnConstruction(const FTransform& Transform)
@@ -66,6 +77,7 @@ void AAshfallBuildPiece::EndPlay(const EEndPlayReason::Type Reason)
 	if (UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(CollapseTimer);
+		World->GetTimerManager().ClearTimer(DismantleTimer);
 	}
 	if (HasAuthority())
 	{
@@ -141,12 +153,176 @@ void AAshfallBuildPiece::Collapse()
 	}
 	bBroken = true;
 	bCollapsePending = false;
+	if (Dismantler)
+	{
+		ClearDismantle();   // the work is over (done or the piece fell)
+	}
 	SwitchOff();
 	FlushNetDormancy();
 	Multicast_Hit(Mesh->Bounds.Origin, FVector::UpVector, true);   // debris and sound, and the switch-off on the clients
 	SetLifeSpan(RemoveDelaySeconds);
 	UE_LOG(LogAshfall, Log, TEXT("%s collapses."), *GetName());
 	RecheckSupport(GetWorld());
+}
+
+// ---------------------------------------------------------------- dismantling (server) and its prompt
+
+double AAshfallBuildPiece::ServerNow() const
+{
+	const UWorld* World = GetWorld();
+	const AGameStateBase* State = World ? World->GetGameState() : nullptr;
+	return State ? State->GetServerWorldTimeSeconds() : (World ? World->GetTimeSeconds() : 0.0);
+}
+
+FVector AAshfallBuildPiece::GetNearestPoint(const FVector& From) const
+{
+	FVector Closest = GetActorLocation();
+	Mesh->GetClosestPointOnCollision(From, Closest);
+	return Closest;
+}
+
+FText AAshfallBuildPiece::DismantleRefusal(const APawn* Who) const
+{
+	const UAshfallHealthComponent* WorkerHealth = Who ? Who->FindComponentByClass<UAshfallHealthComponent>() : nullptr;
+	if (!Definition || bBroken || !Who || (WorkerHealth && (WorkerHealth->IsDead() || WorkerHealth->IsDowned())))
+	{
+		return LOCTEXT("NotNow", "You cannot do that now");
+	}
+	if (Dismantler && Dismantler != Who)
+	{
+		return LOCTEXT("Busy", "Someone else is working here");
+	}
+	if (!AshfallBuildSupplies::CarriesTool(Who, Definition->ToolTag))
+	{
+		return LOCTEXT("NoHammer", "You need a hammer");
+	}
+	if (FVector::Dist(Who->GetActorLocation(), GetNearestPoint(Who->GetActorLocation())) > Definition->MaxWorkerDistanceCm)
+	{
+		return LOCTEXT("TooFar", "Too far away");
+	}
+	return FText::GetEmpty();
+}
+
+void AAshfallBuildPiece::ToggleDismantle(APawn* Who)
+{
+	if (!HasAuthority() || !IsValid(Who))
+	{
+		return;
+	}
+	if (Dismantler == Who)
+	{
+		StopDismantle(LOCTEXT("Stopped", "You stop working"));
+		return;
+	}
+	const FText Reason = DismantleRefusal(Who);
+	if (!Reason.IsEmpty())
+	{
+		AAshfallPlayerController::SendNotice(Who, Reason);
+		return;
+	}
+	FlushNetDormancy();
+	Dismantler = Who;
+	DismantleSeconds = Definition->SecondsToDismantle;
+	DismantleEndsAt = ServerNow() + DismantleSeconds;
+	DismantleStart = Who->GetActorLocation();
+	NextDismantleBlowAt = GetWorld()->GetTimeSeconds();   // the first blow falls at once
+	ForceNetUpdate();
+	GetWorld()->GetTimerManager().SetTimer(DismantleTimer, this, &AAshfallBuildPiece::CheckDismantle, 0.2f, true);
+	UE_LOG(LogAshfall, Log, TEXT("%s starts dismantling %s (%.1f s)."), *GetNameSafe(Who), *GetName(), DismantleSeconds);
+	CheckDismantle();
+}
+
+void AAshfallBuildPiece::CheckDismantle()
+{
+	APawn* Who = Dismantler;
+	if (!IsValid(Who) || bBroken)
+	{
+		StopDismantle(FText::GetEmpty());
+		return;
+	}
+	const UAshfallHealthComponent* WorkerHealth = Who->FindComponentByClass<UAshfallHealthComponent>();
+	if (WorkerHealth && (WorkerHealth->IsDead() || WorkerHealth->IsDowned()))
+	{
+		StopDismantle(LOCTEXT("Interrupted", "The work is interrupted"));
+		return;
+	}
+	if (FVector::Dist(Who->GetActorLocation(), DismantleStart) > Definition->MaxWorkerDriftCm
+		|| FVector::Dist(Who->GetActorLocation(), GetNearestPoint(Who->GetActorLocation())) > Definition->MaxWorkerDistanceCm)
+	{
+		StopDismantle(LOCTEXT("MovedAway", "You moved away, the work stops"));
+		return;
+	}
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (Now >= NextDismantleBlowAt)
+	{
+		NextDismantleBlowAt = Now + Definition->SecondsBetweenBlows;
+		AshfallNoise::Report(this, Who->GetActorLocation(), AshfallNoise::Hammer(), Who);
+	}
+	if (ServerNow() < DismantleEndsAt)
+	{
+		return;
+	}
+	// done: check again, the bag may have changed during the work
+	const FText Reason = DismantleRefusal(Who);
+	if (!Reason.IsEmpty())
+	{
+		StopDismantle(Reason);
+		return;
+	}
+	UE_LOG(LogAshfall, Log, TEXT("%s dismantled %s."), *GetNameSafe(Who), *GetName());
+	AshfallBuildSupplies::Refund(Who, Definition->Cost, Definition->RefundFraction);
+	Collapse();   // clears the work; whatever rested on the piece is looked at
+}
+
+void AAshfallBuildPiece::StopDismantle(const FText& Reason)
+{
+	if (!HasAuthority() || !Dismantler)
+	{
+		return;
+	}
+	if (!Reason.IsEmpty())
+	{
+		AAshfallPlayerController::SendNotice(Dismantler, Reason);
+	}
+	UE_LOG(LogAshfall, Log, TEXT("%s: work on %s stopped (%s)."), *GetNameSafe(Dismantler), *GetName(), *Reason.ToString());
+	ClearDismantle();
+}
+
+void AAshfallBuildPiece::ClearDismantle()
+{
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(DismantleTimer);
+	}
+	FlushNetDormancy();
+	Dismantler = nullptr;
+	DismantleEndsAt = 0.0;
+	DismantleSeconds = 0.f;
+	ForceNetUpdate();
+}
+
+FText AAshfallBuildPiece::GetInteractionPrompt_Implementation() const
+{
+	if (!Definition || bBroken)
+	{
+		return FText::GetEmpty();
+	}
+	if (Dismantler)
+	{
+		const APlayerController* Local = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
+		if (Local && Local->GetPawn() == Dismantler)
+		{
+			const float Progress = DismantleSeconds > 0.f ? FMath::Clamp(1.f - static_cast<float>(DismantleEndsAt - ServerNow()) / DismantleSeconds, 0.f, 1.f) : 0.f;
+			return FText::Format(LOCTEXT("PromptMine", "Dismantling {0}% (G: stop)"), FMath::RoundToInt(Progress * 100.f));
+		}
+		return FText::Format(LOCTEXT("PromptOther", "{0}: someone is dismantling it"), Definition->DisplayName);
+	}
+	return FText::Format(LOCTEXT("Prompt", "{0}  (G: dismantle)"), Definition->DisplayName);
+}
+
+FGameplayTag AAshfallBuildPiece::GetInteractionTag_Implementation() const
+{
+	return FGameplayTag::RequestGameplayTag(FName(TEXT("Interaction.BuildPiece")), false);
 }
 
 void AAshfallBuildPiece::ScheduleCollapse()
@@ -288,3 +464,5 @@ AAshfallBuildPiece* AAshfallBuildPiece::Spawn(UWorld* World, UAshfallBuildPieceD
 	}
 	return Piece;
 }
+
+#undef LOCTEXT_NAMESPACE

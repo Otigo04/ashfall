@@ -663,6 +663,68 @@ static FAutoConsoleCommandWithWorldAndArgs CmdDebugBuildCollapse(
 		}
 	}));
 
+static FAutoConsoleCommandWithWorldAndArgs CmdDebugDismantle(
+	TEXT("Ashfall.DebugDismantle"), TEXT("Ashfall.DebugDismantle <PlayerIndex> [X Y Z]: the player starts (or stops) taking down the built piece nearest to them, or to X/Y/Z, like the G key (server only, all rules apply: hammer, reach, life)."),
+	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+	{
+		if (!World || World->GetNetMode() == NM_Client || Args.Num() < 1)
+		{
+			return;
+		}
+		const UAshfallBuildingComponent* Building = BuildingOfPlayer(World, FCString::Atoi(*Args[0]));
+		APawn* Body = Building ? Cast<APawn>(Building->GetOwner()) : nullptr;
+		if (!Body)
+		{
+			UE_LOG(LogAshfall, Warning, TEXT("DebugDismantle: no such player."));
+			return;
+		}
+		const FVector From = Args.Num() >= 4 ? FVector(FCString::Atof(*Args[1]), FCString::Atof(*Args[2]), FCString::Atof(*Args[3])) : Body->GetActorLocation();
+		AAshfallBuildPiece* Nearest = nullptr;
+		float Best = MAX_flt;
+		for (TActorIterator<AAshfallBuildPiece> It(World); It; ++It)
+		{
+			const float Away = FVector::Dist(It->GetNearestPoint(From), From);
+			if (It->IsStanding() && Away < Best)
+			{
+				Best = Away;
+				Nearest = *It;
+			}
+		}
+		UE_LOG(LogAshfall, Display, TEXT("DebugDismantle: %s works on %s (%.0f cm away)"), *Body->GetName(), Nearest ? *Nearest->GetName() : TEXT("nothing"), Best);
+		if (Nearest)
+		{
+			Nearest->ToggleDismantle(Body);
+		}
+	}));
+
+static FAutoConsoleCommandWithWorldAndArgs CmdDebugDismantleRpc(
+	TEXT("Ashfall.DebugDismantleRpc"), TEXT("Ashfall.DebugDismantleRpc <X> <Y> <Z>: the LOCAL player sends the dismantle request (the G key's RPC) for the built piece nearest to that spot, also from a client."),
+	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+	{
+		AAshfallPlayerController* Player = World ? Cast<AAshfallPlayerController>(World->GetFirstPlayerController()) : nullptr;
+		if (!Player || Args.Num() < 3)
+		{
+			return;
+		}
+		const FVector From(FCString::Atof(*Args[0]), FCString::Atof(*Args[1]), FCString::Atof(*Args[2]));
+		AAshfallBuildPiece* Nearest = nullptr;
+		float Best = MAX_flt;
+		for (TActorIterator<AAshfallBuildPiece> It(World); It; ++It)
+		{
+			const float Away = FVector::Dist(It->GetNearestPoint(From), From);
+			if (It->IsStanding() && Away < Best)
+			{
+				Best = Away;
+				Nearest = *It;
+			}
+		}
+		UE_LOG(LogAshfall, Display, TEXT("DebugDismantleRpc: %s sends %s (%.0f cm from the spot)"), *GetNameSafe(Player), Nearest ? *Nearest->GetName() : TEXT("nothing"), Best);
+		if (Nearest)
+		{
+			Player->Server_DismantlePiece(Nearest);
+		}
+	}));
+
 static FAutoConsoleCommandWithWorld CmdDebugBuildMode(
 	TEXT("Ashfall.DebugBuildMode"), TEXT("Switches build mode of the local player on or off."),
 	FConsoleCommandWithWorldDelegate::CreateLambda([](UWorld* World)

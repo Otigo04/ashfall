@@ -90,6 +90,15 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Piece|Sockets", meta = (ClampMin = "0")) float GroundToleranceCm = 6.f;
 	/** Whether the camera is pushed in by it. Off for low pieces one looks over. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Piece") bool bBlocksCamera = false;
+	/** Seconds the builder needs to take the piece down again (hammer needed, G key). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Piece|Dismantle", meta = (ClampMin = "0.1")) float SecondsToDismantle = 3.f;
+	/** Share of the cost that comes back, rounded down per item. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Piece|Dismantle", meta = (ClampMin = "0", ClampMax = "1")) float RefundFraction = 0.5f;
+	/** The worker may not be farther than this from the piece (to its nearest point) and may not drift farther than the second value from where they started (cm). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Piece|Dismantle", meta = (ClampMin = "50")) float MaxWorkerDistanceCm = 350.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Piece|Dismantle", meta = (ClampMin = "10")) float MaxWorkerDriftCm = 90.f;
+	/** Seconds between two blows of the hammer (each is a noise event, Noise.Hammer). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Piece|Dismantle", meta = (ClampMin = "0.2")) float SecondsBetweenBlows = 1.2f;
 	/** Boardable doors and windows in the piece. The boards sit on the inner side, the one facing the floor it stands on. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Piece|Openings") TArray<FAshfallPieceOpening> Openings;
 	/** Off: zombies never pick this piece as a target (walls and floors of a house; the boards in the openings still fall). */
