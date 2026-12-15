@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "Building/AshfallBreakable.h"
 #include "Building/AshfallBuildPieceDefinition.h"
 #include "AshfallBuildPiece.generated.h"
 
@@ -10,9 +11,12 @@ class UStaticMeshComponent;
 /**
  * One built thing standing in the world. Only its definition is replicated (with the spawn, so late joiners get it);
  * after that it is net dormant and costs nothing. Its collision blocks bodies and bullets and cuts the navmesh.
+ *
+ * Zombies beat it down when it is in their way: the server counts its hit points, every blow sends a transient multicast
+ * (splinters, sound), and the blow that ends it switches it off on every machine and removes it a moment later.
  */
 UCLASS()
-class ASHFALL_API AAshfallBuildPiece : public AActor
+class ASHFALL_API AAshfallBuildPiece : public AActor, public IAshfallBreakable
 {
 	GENERATED_BODY()
 
@@ -27,8 +31,18 @@ public:
 
 	const UAshfallBuildPieceDefinition* GetDefinition() const { return Definition; }
 
+	// IAshfallBreakable
+	virtual bool IsBreakable() const override;
+	virtual FVector GetBreakStandPoint(const FVector& From) const override;
+	virtual FVector GetBreakContactPoint(const FVector& From) const override;
+	virtual void ApplyStructureDamage(float Amount, AActor* Attacker, const FVector& From) override;
+
+	/** Hit points left (server only). */
+	float GetHealth() const { return Health; }
+
 protected:
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 
 private:
 	UPROPERTY(VisibleAnywhere, Category = "Components") TObjectPtr<UStaticMeshComponent> Mesh;
@@ -38,5 +52,11 @@ private:
 	TObjectPtr<UAshfallBuildPieceDefinition> Definition;
 
 	UFUNCTION() void OnRep_Definition();
+	/** Transient: one blow, for splinters and sound; bBroke also switches the piece off. */
+	UFUNCTION(NetMulticast, Unreliable) void Multicast_Hit(FVector_NetQuantize Point, FVector_NetQuantizeNormal Normal, bool bBroke);
 	void ApplyDefinition();
+	void SwitchOff();
+
+	float Health = 0.f;
+	bool bBroken = false;
 };

@@ -1,5 +1,6 @@
 #include "Building/AshfallBarricadeSlot.h"
 #include "Building/AshfallBarricadeDefinition.h"
+#include "Building/AshfallBreakable.h"
 #include "Building/AshfallBuildSupplies.h"
 
 #include "Combat/AshfallHealthComponent.h"
@@ -81,10 +82,16 @@ void AAshfallBarricadeSlot::BeginPlay()
 	Super::BeginPlay();
 	ApplyDefinition();
 	ShowLayers();
+	if (HasAuthority())
+	{
+		LayerHealth = Definition ? Definition->HealthPerLayer : 0.f;
+		UAshfallBreakableRegistry::Add(this);
+	}
 }
 
 void AAshfallBarricadeSlot::EndPlay(const EEndPlayReason::Type Reason)
 {
+	UAshfallBreakableRegistry::Remove(this);
 	if (UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(WorkTimer);
@@ -139,6 +146,7 @@ void AAshfallBarricadeSlot::SetLayerCount(int32 NewCount)
 	}
 	FlushNetDormancy();
 	LayerCount = FMath::Clamp(NewCount, 0, GetMaxLayers());
+	LayerHealth = Definition ? Definition->HealthPerLayer : 0.f;   // the outer layer is a different one now
 	ShowLayers();
 	ForceNetUpdate();
 }
@@ -236,6 +244,61 @@ void AAshfallBarricadeSlot::TearDown(APawn* Who)
 	if (HasAuthority() && IsValid(Who) && WorkKind == EAshfallBarricadeWork::None)
 	{
 		BeginWork(Who, EAshfallBarricadeWork::TearingDown);
+	}
+}
+
+// ---------------------------------------------------------------- IAshfallBreakable (server)
+
+bool AAshfallBarricadeSlot::IsBreakable() const
+{
+	return HasAuthority() && Definition && LayerCount > 0;
+}
+
+FVector AAshfallBarricadeSlot::GetBreakContactPoint(const FVector& From) const
+{
+	// the nearest point on the opening's centre line, at its floor
+	const FVector Origin = GetActorLocation();
+	const float HalfWidth = OpeningSizeCm.X * 0.5f;
+	const float Along = FMath::Clamp(static_cast<float>(FVector::DotProduct(From - Origin, GetActorRightVector())), -HalfWidth, HalfWidth);
+	return Origin + GetActorRightVector() * Along;
+}
+
+FVector AAshfallBarricadeSlot::GetBreakStandPoint(const FVector& From) const
+{
+	const float Side = FVector::DotProduct(From - GetActorLocation(), GetActorForwardVector()) >= 0.f ? 1.f : -1.f;
+	const float Offset = Definition ? Definition->Break.StandOffsetCm : 110.f;
+	FVector Point = GetBreakContactPoint(From) + GetActorForwardVector() * Side * Offset;
+	Point.Z = From.Z;
+	return Point;
+}
+
+void AAshfallBarricadeSlot::ApplyStructureDamage(float Amount, AActor* Attacker, const FVector& From)
+{
+	if (!IsBreakable() || Amount <= 0.f)
+	{
+		return;
+	}
+	LayerHealth -= Amount;
+	const bool bBroke = LayerHealth <= 0.f;
+	const float Side = FVector::DotProduct(From - GetActorLocation(), GetActorForwardVector()) >= 0.f ? 1.f : -1.f;
+	const FVector Normal = GetActorForwardVector() * Side;
+	const FVector Point = GetBreakContactPoint(From) + FVector(0.f, 0.f, FMath::Min(OpeningSizeCm.Y * 0.5f, 110.f)) + Normal * 8.f;
+	UE_LOG(LogAshfall, Log, TEXT("%s hits %s for %.0f, outer layer has %.0f of %.0f left (layers %d)."), *GetNameSafe(Attacker), *GetName(),
+		Amount, FMath::Max(LayerHealth, 0.f), Definition->HealthPerLayer, LayerCount);
+	FlushNetDormancy();   // the multicast of a dormant actor would not go out
+	Multicast_Hit(Point, Normal, bBroke);
+	if (bBroke)
+	{
+		SetLayerCount(LayerCount - 1);
+		UE_LOG(LogAshfall, Log, TEXT("%s: a layer is broken, %d of %d left."), *GetName(), LayerCount, GetMaxLayers());
+	}
+}
+
+void AAshfallBarricadeSlot::Multicast_Hit_Implementation(FVector_NetQuantize Point, FVector_NetQuantizeNormal Normal, bool bBroke)
+{
+	if (Definition)
+	{
+		AshfallBreak::PlayFeedback(this, Definition->Break, Point, Normal, bBroke);
 	}
 }
 

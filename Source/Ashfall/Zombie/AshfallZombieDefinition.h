@@ -84,6 +84,18 @@ public:
 	/** How fast it can turn after the target while the arms are up (degrees per second). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Zombie|Combat", meta = (ClampMin = "0")) float AttackTurnRateDeg = 90.f;
 
+	// ---- breaching
+	/** Damage of one swing against boarded-up openings and built pieces. 0 = it never beats things down. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Zombie|Breach", meta = (ClampMin = "0")) float StructureDamage = 15.f;
+	/** Only things this close (cm) are beaten down; farther ones are not seen as in the way. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Zombie|Breach", meta = (ClampMin = "0")) float BreachSearchRadiusCm = 700.f;
+	/** It swings when this close to the thing (cm, floor distance to its nearest point). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Zombie|Breach", meta = (ClampMin = "0")) float BreachReachCm = 160.f;
+	/** Seconds after which it gives up on one thing and goes back to what it did. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Zombie|Breach", meta = (ClampMin = "1")) float BreachGiveUpSeconds = 120.f;
+	/** While it beats something down it keeps hunting a victim that stays within this distance (cm), seen or not. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Zombie|Breach", meta = (ClampMin = "0")) float BreachHoldRangeCm = 1200.f;
+
 	/** 0 = a heavy hit stops it for the full time of the weapon, 1 = it ignores stagger. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Zombie|Combat", meta = (ClampMin = "0", ClampMax = "1")) float StaggerResistance = 0.f;
 	/** Seconds after a stagger during which it cannot be staggered again, so a weapon cannot lock it for good. */

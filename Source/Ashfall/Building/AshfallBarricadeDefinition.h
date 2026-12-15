@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Engine/DataAsset.h"
 #include "GameplayTagContainer.h"
+#include "Building/AshfallBreakable.h"
 #include "Building/AshfallBuildPieceDefinition.h"
 #include "AshfallBarricadeDefinition.generated.h"
 
@@ -53,6 +54,9 @@ public:
 	/** Seconds between two blows of the hammer (each is a noise event). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Barricade|Noise", meta = (ClampMin = "0.2")) float SecondsBetweenBlows = 1.2f;
 
-	/** Hit points of each layer. Zombies tearing a layer down arrive with M6c; until then nothing uses it. */
+	/** Hit points of each layer. Zombies beat the outer layer down first; a new layer starts with all of them. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Barricade|Durability", meta = (ClampMin = "1")) float HealthPerLayer = 150.f;
+
+	/** Sounds, splinters and where a zombie stands when it hits the boards. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Barricade|Durability") FAshfallBreakProfile Break;
 };

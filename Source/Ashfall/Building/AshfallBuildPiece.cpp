@@ -1,11 +1,18 @@
 #include "Building/AshfallBuildPiece.h"
 
 #include "Core/AshfallCollision.h"
+#include "Core/AshfallLog.h"
 
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "Net/UnrealNetwork.h"
+
+namespace
+{
+	/** Seconds between the last blow and the removal of a broken piece (the multicast of the blow has to get out first). */
+	constexpr float RemoveDelaySeconds = 1.5f;
+}
 
 AAshfallBuildPiece::AAshfallBuildPiece()
 {
@@ -40,6 +47,86 @@ void AAshfallBuildPiece::BeginPlay()
 {
 	Super::BeginPlay();
 	ApplyDefinition();
+	if (HasAuthority())
+	{
+		Health = Definition ? Definition->MaxHealth : 0.f;
+		UAshfallBreakableRegistry::Add(this);
+	}
+}
+
+void AAshfallBuildPiece::EndPlay(const EEndPlayReason::Type Reason)
+{
+	UAshfallBreakableRegistry::Remove(this);
+	Super::EndPlay(Reason);
+}
+
+// ---------------------------------------------------------------- IAshfallBreakable (server)
+
+bool AAshfallBuildPiece::IsBreakable() const
+{
+	return HasAuthority() && Definition && !bBroken && Health > 0.f;
+}
+
+FVector AAshfallBuildPiece::GetBreakContactPoint(const FVector& From) const
+{
+	FVector Closest = GetActorLocation();
+	Mesh->GetClosestPointOnCollision(From, Closest);
+	return Closest;
+}
+
+FVector AAshfallBuildPiece::GetBreakStandPoint(const FVector& From) const
+{
+	const FVector Contact = GetBreakContactPoint(From);
+	FVector Away = (From - Contact).GetSafeNormal2D();
+	if (Away.IsNearlyZero())
+	{
+		Away = GetActorForwardVector();
+	}
+	FVector Point = Contact + Away * (Definition ? Definition->Break.StandOffsetCm : 110.f);
+	Point.Z = From.Z;
+	return Point;
+}
+
+void AAshfallBuildPiece::ApplyStructureDamage(float Amount, AActor* Attacker, const FVector& From)
+{
+	if (!IsBreakable() || Amount <= 0.f)
+	{
+		return;
+	}
+	Health -= Amount;
+	const bool bEnds = Health <= 0.f;
+	const FVector Contact = GetBreakContactPoint(From);
+	const FVector Normal = (From - Contact).GetSafeNormal2D();
+	const FVector Point = Contact + FVector(0.f, 0.f, 40.f) + Normal * 6.f;
+	UE_LOG(LogAshfall, Log, TEXT("%s hits %s for %.0f, %.0f of %.0f hit points left."), *GetNameSafe(Attacker), *GetName(), Amount,
+		FMath::Max(Health, 0.f), Definition->MaxHealth);
+	FlushNetDormancy();   // the multicast of a dormant actor would not go out
+	Multicast_Hit(Point, Normal, bEnds);
+	if (bEnds)
+	{
+		bBroken = true;
+		SwitchOff();
+		SetLifeSpan(RemoveDelaySeconds);   // the multicast gets out before the actor is gone
+		UE_LOG(LogAshfall, Log, TEXT("%s is broken."), *GetName());
+	}
+}
+
+void AAshfallBuildPiece::Multicast_Hit_Implementation(FVector_NetQuantize Point, FVector_NetQuantizeNormal Normal, bool bBroke)
+{
+	if (Definition)
+	{
+		AshfallBreak::PlayFeedback(this, Definition->Break, Point, Normal, bBroke);
+	}
+	if (bBroke)
+	{
+		SwitchOff();
+	}
+}
+
+void AAshfallBuildPiece::SwitchOff()
+{
+	Mesh->SetVisibility(false);
+	Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);   // the way is open at once, also for the navmesh
 }
 
 void AAshfallBuildPiece::OnRep_Definition()

@@ -2,6 +2,8 @@
 #include "Zombie/AshfallZombieDefinition.h"
 #include "Zombie/AshfallZombieSubsystem.h"
 
+#include "Building/AshfallBreakable.h"
+
 #include "Combat/AshfallHealthComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Core/AshfallNoise.h"
@@ -20,6 +22,7 @@
 #include "Player/AshfallCharacter.h"
 #include "TimerManager.h"
 #include "Navigation/PathFollowingComponent.h"
+#include "NavigationData.h"
 
 namespace
 {
@@ -31,6 +34,9 @@ namespace
 	constexpr float AttackStartHalfAngleDeg = 40.f;  // turns towards the victim before it swings
 	constexpr float SwitchTargetAdvantageCm = 150.f; // another player must be this much closer to draw it away
 	constexpr float AlertScatterCm = 120.f;          // the alerted ones do not all head for the same spot
+	constexpr float BreakSearchIntervalSeconds = 1.f;   // how often a zombie with a cut-off way looks for something to beat down
+	constexpr float BreakRetrySeconds = 2.f;            // quiet time after one thing is down, so the navmesh can catch up
+	constexpr float BreakStandToleranceCm = 40.f;       // how exactly it walks to its standing point
 }
 
 #if !UE_BUILD_SHIPPING
@@ -104,6 +110,9 @@ void AAshfallZombieController::SetAsleep(bool bNewAsleep)
 		GetWorldTimerManager().ClearTimer(ThinkTimer);
 		StopMovement();
 		Target.Reset();
+		BreakTarget.Reset();
+		bBreachSwing = false;
+		bGoalBlocked = false;
 		bResumeMove = false;
 		CurrentState = EAshfallZombieState::Idle;
 	}
@@ -260,8 +269,16 @@ bool AAshfallZombieController::IsInReach(const AActor* Victim, float RangeCm, fl
 
 void AAshfallZombieController::FaceTarget(const AActor* Victim, float TurnRateDeg)
 {
+	if (Victim)
+	{
+		FaceLocation(Victim->GetActorLocation(), TurnRateDeg);
+	}
+}
+
+void AAshfallZombieController::FaceLocation(const FVector& Where, float TurnRateDeg)
+{
 	AAshfallZombieCharacter* Zombie = GetZombie();
-	if (!Zombie || !Victim)
+	if (!Zombie)
 	{
 		return;
 	}
@@ -269,7 +286,7 @@ void AAshfallZombieController::FaceTarget(const AActor* Victim, float TurnRateDe
 	Movement->bOrientRotationToMovement = false;
 	Movement->bUseControllerDesiredRotation = true;
 	Movement->RotationRate.Yaw = TurnRateDeg;
-	SetControlRotation(FRotator(0.f, (Victim->GetActorLocation() - Zombie->GetActorLocation()).Rotation().Yaw, 0.f));
+	SetControlRotation(FRotator(0.f, (Where - Zombie->GetActorLocation()).Rotation().Yaw, 0.f));
 }
 
 void AAshfallZombieController::StopFacing()
@@ -313,6 +330,22 @@ void AAshfallZombieController::ResolveAttack()
 	GetWorldTimerManager().SetTimer(AttackTimer, this, &AAshfallZombieController::EndAttack,
 		FMath::Max(Definition->AttackRecoverSeconds, 0.05f), false);
 
+	if (bBreachSwing)
+	{
+		// the swing was at a boarded-up opening or a built piece, not at a player
+		IAshfallBreakable* Thing = Cast<IAshfallBreakable>(BreakTarget.Get());
+		const FVector Here = Zombie->GetActorLocation();
+		if (Thing && Thing->IsBreakable() && FVector::Dist2D(Here, Thing->GetBreakContactPoint(Here)) <= Definition->BreachReachCm + BreakStandToleranceCm)
+		{
+			Thing->ApplyStructureDamage(Definition->StructureDamage, Zombie, Here);
+		}
+		else
+		{
+			UE_LOG(LogAshfall, Log, TEXT("Zombie breach: '%s' missed."), *Zombie->GetName());
+		}
+		return;
+	}
+
 	AActor* Victim = Target.Get();
 	if (!IsValidTarget(Victim) || !IsInReach(Victim, Definition->AttackHitRangeCm, Definition->AttackHalfAngleDeg))
 	{
@@ -335,6 +368,12 @@ void AAshfallZombieController::EndAttack()
 	NextAttackTime = Now + Definition->AttackPauseSeconds;
 	LastSeenTime = Now;
 	StopFacing();
+	if (bBreachSwing)
+	{
+		bBreachSwing = false;
+		EnterState(BreachReturnState);   // back to the chase, the search or the look it was on
+		return;
+	}
 	EnterState(EAshfallZombieState::Chase);
 }
 
@@ -342,6 +381,7 @@ void AAshfallZombieController::CancelAttack()
 {
 	GetWorldTimerManager().ClearTimer(AttackTimer);
 	bSwinging = false;
+	bBreachSwing = false;
 	StopFacing();
 }
 
@@ -354,7 +394,7 @@ void AAshfallZombieController::HandleStagger(float Seconds)
 	const double Now = GetWorld()->GetTimeSeconds();
 	if (CurrentState == EAshfallZombieState::Attack)
 	{
-		CurrentState = EAshfallZombieState::Chase;   // the body shows Stagger; the next think after it hands this over
+		CurrentState = bBreachSwing ? BreachReturnState : EAshfallZombieState::Chase;   // the body shows Stagger; the next think after it hands this over
 		LastSeenTime = Now + Seconds;
 	}
 	CancelAttack();
@@ -387,6 +427,97 @@ void AAshfallZombieController::AlertOthers()
 	}
 }
 
+// ---------------------------------------------------------------- breaching
+
+bool AAshfallZombieController::ThinkBreach(double Now)
+{
+	AAshfallZombieCharacter* Zombie = GetZombie();
+	if (!Zombie || !Definition || Definition->StructureDamage <= 0.f)
+	{
+		return false;
+	}
+	AActor* Thing = BreakTarget.Get();
+	IAshfallBreakable* Breakable = Cast<IAshfallBreakable>(Thing);
+	if (Breakable && (!Breakable->IsBreakable() || Now - BreachSince > Definition->BreachGiveUpSeconds))
+	{
+		EndBreach();   // it is down, or this zombie has had enough of it
+		return false;
+	}
+	if (!Breakable)
+	{
+		BreakTarget.Reset();
+		if (!bGoalBlocked || Now < NextBreakSearchTime)
+		{
+			return false;
+		}
+		NextBreakSearchTime = Now + BreakSearchIntervalSeconds;
+		const UAshfallBreakableRegistry* Registry = GetWorld()->GetSubsystem<UAshfallBreakableRegistry>();
+		Thing = Registry ? Registry->FindBest(Zombie->GetActorLocation(), Interest, Definition->BreachSearchRadiusCm) : nullptr;
+		Breakable = Cast<IAshfallBreakable>(Thing);
+		if (!Breakable)
+		{
+			return false;
+		}
+		BreakTarget = Thing;
+		BreachSince = Now;
+		UE_LOG(LogAshfall, Log, TEXT("Zombie breach: '%s' goes for '%s'."), *Zombie->GetName(), *Thing->GetName());
+	}
+
+	const FVector Here = Zombie->GetActorLocation();
+	const FVector Contact = Breakable->GetBreakContactPoint(Here);
+	if (FVector::Dist2D(Here, Contact) <= Definition->BreachReachCm)
+	{
+		StopMovement();
+		FaceLocation(Contact, NormalTurnRate);
+		if (Now >= NextAttackTime && !bSwinging)
+		{
+			StartBreachSwing(Contact);
+		}
+		return true;
+	}
+	const FVector Stand = Breakable->GetBreakStandPoint(Here);
+	if (GetMoveStatus() == EPathFollowingStatus::Idle || FVector::DistSquared(LastMoveGoal, Stand) > FMath::Square(RepathDistanceCm))
+	{
+		GoTo(Stand, BreakStandToleranceCm, /*bTrackBlocked*/ false);
+		UE_LOG(LogAshfall, Verbose, TEXT("Zombie breach: '%s' walks to %s (%.0f cm from the thing), move status %d."), *Zombie->GetName(),
+			*Stand.ToCompactString(), FVector::Dist2D(Here, Contact), static_cast<int32>(GetMoveStatus()));
+	}
+	return true;
+}
+
+void AAshfallZombieController::StartBreachSwing(const FVector& Contact)
+{
+	AAshfallZombieCharacter* Zombie = GetZombie();
+	if (!Zombie)
+	{
+		return;
+	}
+	BreachReturnState = CurrentState;
+	bBreachSwing = true;
+	EnterState(EAshfallZombieState::Attack);
+	StopMovement();
+	FaceLocation(Contact, Definition->AttackTurnRateDeg);
+	bSwinging = true;
+	Zombie->PlayAttack();
+	AshfallNoise::Report(this, Zombie->GetActorLocation(), AshfallNoise::Melee(), Zombie);
+	GetWorldTimerManager().SetTimer(AttackTimer, this, &AAshfallZombieController::ResolveAttack, Definition->AttackWindupSeconds, false);
+}
+
+void AAshfallZombieController::EndBreach()
+{
+	if (BreakTarget.IsValid())
+	{
+		UE_LOG(LogAshfall, Log, TEXT("Zombie breach: '%s' is done with '%s'."), *GetNameSafe(GetPawn()), *GetNameSafe(BreakTarget.Get()));
+		StopMovement();   // the next think asks for a new way: it may be open now
+	}
+	BreakTarget.Reset();
+	bGoalBlocked = false;
+	if (const UWorld* World = GetWorld())
+	{
+		NextBreakSearchTime = World->GetTimeSeconds() + BreakRetrySeconds;
+	}
+}
+
 // ---------------------------------------------------------------- decisions
 
 void AAshfallZombieController::Think()
@@ -416,7 +547,7 @@ void AAshfallZombieController::Think()
 	const double Now = GetWorld()->GetTimeSeconds();
 	if (CurrentState == EAshfallZombieState::Attack)
 	{
-		if (bSwinging && IsValidTarget(Target.Get()))
+		if (bSwinging && !bBreachSwing && IsValidTarget(Target.Get()))
 		{
 			FaceTarget(Target.Get(), Definition->AttackTurnRateDeg);   // turns after the victim while the arms go up
 		}
@@ -471,14 +602,25 @@ void AAshfallZombieController::EnterState(EAshfallZombieState NewState)
 	}
 }
 
-void AAshfallZombieController::GoTo(const FVector& Where, float AcceptRadius)
+void AAshfallZombieController::GoTo(const FVector& Where, float AcceptRadius, bool bTrackBlocked)
 {
 	LastMoveGoal = Where;
+	// the way to a standing point is walked exactly (no stopping when the capsule merely touches it): the swing has to reach
 	const EPathFollowingRequestResult::Type Result =
-		MoveToLocation(Where, AcceptRadius, /*bStopOnOverlap*/ true, /*bUsePathfinding*/ true, /*bProjectDestinationToNavigation*/ true);
+		MoveToLocation(Where, AcceptRadius, /*bStopOnOverlap*/ bTrackBlocked, /*bUsePathfinding*/ true, /*bProjectDestinationToNavigation*/ true);
 	if (Result == EPathFollowingRequestResult::Failed)
 	{
-		UE_LOG(LogAshfall, Warning, TEXT("%s: no path to %s (is there a navmesh there?)"), *GetNameSafe(GetPawn()), *Where.ToString());
+		UE_LOG(LogAshfall, Log, TEXT("%s: no path to %s (is there a navmesh there?)"), *GetNameSafe(GetPawn()), *Where.ToString());
+	}
+	if (bTrackBlocked)
+	{
+		// a path that stops short of the goal means something in between cuts it off: a barricade, a fence
+		bGoalBlocked = Result == EPathFollowingRequestResult::Failed;
+		if (!bGoalBlocked && Result == EPathFollowingRequestResult::RequestSuccessful)
+		{
+			const FNavPathSharedPtr Path = GetPathFollowingComponent() ? GetPathFollowingComponent()->GetPath() : nullptr;
+			bGoalBlocked = Path.IsValid() && Path->IsPartial();
+		}
 	}
 }
 
@@ -516,6 +658,7 @@ void AAshfallZombieController::StartSearch(const FVector& Where)
 void AAshfallZombieController::StartWander()
 {
 	Target.Reset();
+	EndBreach();
 	StopFacing();
 	EnterState(EAshfallZombieState::Idle);
 	StopMovement();
@@ -549,6 +692,10 @@ void AAshfallZombieController::ThinkChase(double Now)
 		NextAlertTime = Now + Definition->AlertIntervalSeconds;
 		AlertOthers();
 	}
+	if (BreakTarget.IsValid() && FVector::Dist(Current->GetActorLocation(), GetPawn()->GetActorLocation()) <= Definition->BreachHoldRangeCm)
+	{
+		LastSeenTime = Now;   // it is breaking in after a victim just behind the boards: it does not forget it
+	}
 	if (Now - LastSeenTime > Definition->LoseTargetSeconds)
 	{
 		StartSearch(Interest);   // lost it: look where it was last seen
@@ -565,6 +712,10 @@ void AAshfallZombieController::ThinkChase(double Now)
 		}
 		return;
 	}
+	if (ThinkBreach(Now))
+	{
+		return;   // the way to the victim is cut off: it works on what is in the way
+	}
 	StopFacing();
 	if (GetMoveStatus() == EPathFollowingStatus::Idle || FVector::DistSquared(LastMoveGoal, Interest) > FMath::Square(RepathDistanceCm))
 	{
@@ -574,6 +725,10 @@ void AAshfallZombieController::ThinkChase(double Now)
 
 void AAshfallZombieController::ThinkInvestigate(double Now)
 {
+	if (ThinkBreach(Now))
+	{
+		return;   // whoever made the noise is behind something that can be beaten down
+	}
 	if (!bArrived && GetMoveStatus() == EPathFollowingStatus::Idle)
 	{
 		bArrived = true;   // there, or no way there: either way wait a little and give up
@@ -587,6 +742,10 @@ void AAshfallZombieController::ThinkInvestigate(double Now)
 
 void AAshfallZombieController::ThinkSearch(double Now)
 {
+	if (ThinkBreach(Now))
+	{
+		return;
+	}
 	if (!bArrived && GetMoveStatus() == EPathFollowingStatus::Idle)
 	{
 		bArrived = true;

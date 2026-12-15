@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "Building/AshfallBreakable.h"
 #include "Player/AshfallInteractable.h"
 #include "AshfallBarricadeSlot.generated.h"
 
@@ -27,9 +28,13 @@ enum class EAshfallBarricadeWork : uint8
  *
  * Replication: LayerCount with OnRep shows the layers, also to late joiners. Work state (kind, worker, end time) is only
  * for the prompt. The actor is net dormant except while something changes.
+ *
+ * Zombies: the outer layer has LayerHealth hit points, only the server knows them. A blow that empties them takes the
+ * layer away (LayerCount goes down, a new outer layer is whole). Each blow also sends a transient multicast for the
+ * splinters and the sound.
  */
 UCLASS()
-class ASHFALL_API AAshfallBarricadeSlot : public AActor, public IAshfallInteractable
+class ASHFALL_API AAshfallBarricadeSlot : public AActor, public IAshfallInteractable, public IAshfallBreakable
 {
 	GENERATED_BODY()
 
@@ -53,6 +58,15 @@ public:
 
 	/** Server: stops the work, if any. */
 	void CancelWork(const FText& Reason);
+
+	// IAshfallBreakable
+	virtual bool IsBreakable() const override;
+	virtual FVector GetBreakStandPoint(const FVector& From) const override;
+	virtual FVector GetBreakContactPoint(const FVector& From) const override;
+	virtual void ApplyStructureDamage(float Amount, AActor* Attacker, const FVector& From) override;
+
+	/** Hit points left of the outer layer (server only). */
+	float GetLayerHealth() const { return LayerHealth; }
 
 	// IAshfallInteractable
 	virtual FText GetInteractionPrompt_Implementation() const override;
@@ -93,7 +107,11 @@ private:
 
 	UFUNCTION() void OnRep_LayerCount();
 
+	/** Transient: one blow on the boards, for splinters and sound on every machine. */
+	UFUNCTION(NetMulticast, Unreliable) void Multicast_Hit(FVector_NetQuantize Point, FVector_NetQuantizeNormal Normal, bool bBroke);
+
 	// server only
+	float LayerHealth = 0.f;
 	FTimerHandle WorkTimer;
 	FVector WorkStartLocation = FVector::ZeroVector;
 	double NextBlowAt = 0.0;

@@ -69,7 +69,8 @@ private:
 	void StartInvestigate(const FVector& Where);
 	void StartSearch(const FVector& Where);
 	void StartWander();
-	void GoTo(const FVector& Where, float AcceptRadius);
+	/** bTrackBlocked: remember whether the way there is cut off (a partial path or none), which makes it beat things down. */
+	void GoTo(const FVector& Where, float AcceptRadius, bool bTrackBlocked = true);
 	void DrawDebug(double Now) const;
 
 	// ---- attack and group
@@ -81,10 +82,23 @@ private:
 	bool IsInReach(const AActor* Victim, float RangeCm, float HalfAngleDeg) const;
 	/** The body turns to the victim instead of where it walks, until StopFacing. */
 	void FaceTarget(const AActor* Victim, float TurnRateDeg);
+	void FaceLocation(const FVector& Where, float TurnRateDeg);
 	void StopFacing();
 	void AlertOthers();
 
+	// ---- breaching: the way to the goal is cut off by something that can be beaten down
+	/** True if it is busy with a breakable thing this think (walking to it, swinging at it). */
+	bool ThinkBreach(double Now);
+	void StartBreachSwing(const FVector& Contact);
+	void EndBreach();
+
 	TWeakObjectPtr<AActor> Target;
+	TWeakObjectPtr<AActor> BreakTarget;   // the breakable thing it works on, if any
+	EAshfallZombieState BreachReturnState = EAshfallZombieState::Chase;   // what it was doing before the swing at it
+	double BreachSince = 0.0;
+	double NextBreakSearchTime = 0.0;
+	bool bGoalBlocked = false;   // the last way it asked for is partial or missing
+	bool bBreachSwing = false;   // the running swing is at BreakTarget, not at a player
 	FVector Home = FVector::ZeroVector;
 	FVector Interest = FVector::ZeroVector;   // noise place or last place the target was seen
 	FVector LastMoveGoal = FVector::ZeroVector;
