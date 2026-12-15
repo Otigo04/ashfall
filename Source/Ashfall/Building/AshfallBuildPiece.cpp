@@ -664,6 +664,7 @@ AAshfallBuildPiece* AAshfallBuildPiece::Spawn(UWorld* World, UAshfallBuildPieceD
 	if (Piece)
 	{
 		Piece->Definition = Definition;
+		Piece->bBuiltInGame = true;
 		Piece->InwardAngleDegrees = InwardAngleDegrees;
 		Piece->bOnGround = bOnGround;
 		for (AAshfallBuildPiece* Below : SupportedBy)
@@ -675,6 +676,52 @@ AAshfallBuildPiece* AAshfallBuildPiece::Spawn(UWorld* World, UAshfallBuildPieceD
 		RecheckSupport(World);   // sets its reach (and would drop it at once if it cannot hold)
 	}
 	return Piece;
+}
+
+AAshfallBuildPiece* AAshfallBuildPiece::SpawnRestored(UWorld* World, UAshfallBuildPieceDefinition* Definition, const FTransform& Transform, float InwardAngleDegrees, bool bOnGround)
+{
+	if (!World || World->GetNetMode() == NM_Client || !Definition)
+	{
+		return nullptr;
+	}
+	AAshfallBuildPiece* Piece = World->SpawnActorDeferred<AAshfallBuildPiece>(StaticClass(), Transform, nullptr, nullptr,
+		ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+	if (Piece)
+	{
+		Piece->Definition = Definition;
+		Piece->bBuiltInGame = true;
+		Piece->InwardAngleDegrees = InwardAngleDegrees;
+		Piece->bOnGround = bOnGround;
+		Piece->FinishSpawning(Transform);
+	}
+	return Piece;
+}
+
+void AAshfallBuildPiece::RestoreSupports(const TArray<AAshfallBuildPiece*>& Below, const TArray<int32>& Steps)
+{
+	SupportedBy.Reset();
+	for (AAshfallBuildPiece* Piece : Below)
+	{
+		SupportedBy.Add(Piece);
+	}
+	SupportSteps = Steps;
+}
+
+void AAshfallBuildPiece::RestoreState(float NewHealth, bool bNewOpen)
+{
+	if (!HasAuthority() || bBroken)
+	{
+		return;
+	}
+	Health = FMath::Clamp(NewHealth, 1.f, Definition ? Definition->MaxHealth : NewHealth);
+	if (IsDoor() && bOpen != bNewOpen)
+	{
+		FlushNetDormancy();
+		bOpen = bNewOpen;
+		DoorAlpha = bOpen ? 1.f : 0.f;
+		PoseDoor();
+		ForceNetUpdate();
+	}
 }
 
 #undef LOCTEXT_NAMESPACE

@@ -915,4 +915,33 @@ static FAutoConsoleCommandWithWorldAndArgs GDebugGiveItem(
 		}
 		UE_LOG(LogAshfall, Warning, TEXT("No item asset matches '%s'."), *Args[1]);
 	}));
+
+// Ashfall.DebugDropItem <PlayerName|Index> <ItemName> [Count]: the player drops the first matching stack in front of them   (server only)
+static FAutoConsoleCommandWithWorldAndArgs GDebugDropItem(
+	TEXT("Ashfall.DebugDropItem"),
+	TEXT("Server only. Usage: Ashfall.DebugDropItem <PlayerName|Index> <ItemName> [Count]"),
+	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+	{
+		if (!World || World->GetNetMode() == NM_Client || Args.Num() < 2 || !World->GetGameState())
+		{
+			return;
+		}
+		const TArray<TObjectPtr<APlayerState>>& Players = World->GetGameState()->PlayerArray;
+		const int32 Index = Args[0].IsNumeric() ? FCString::Atoi(*Args[0]) : 0;
+		const APawn* Pawn = Players.IsValidIndex(Index) && Players[Index] ? Players[Index]->GetPawn() : nullptr;
+		UAshfallInventoryComponent* Inventory = Pawn ? Pawn->FindComponentByClass<UAshfallInventoryComponent>() : nullptr;
+		if (!Inventory)
+		{
+			return;
+		}
+		for (const FAshfallItemStack& Stack : Inventory->GetItems())
+		{
+			if (Stack.Item && Stack.Item->GetName().Contains(Args[1], ESearchCase::IgnoreCase))
+			{
+				const int32 Count = Args.Num() > 2 ? FCString::Atoi(*Args[2]) : Stack.Count;
+				UE_LOG(LogAshfall, Log, TEXT("DebugDropItem %s x%d: %s"), *Stack.Item->GetName(), Count, Inventory->DropItem(Stack.Id, Count) ? TEXT("dropped") : TEXT("refused"));
+				return;
+			}
+		}
+	}));
 #endif

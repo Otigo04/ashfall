@@ -226,6 +226,22 @@ void AAshfallLootContainer::RemoveIfSpent()
 
 // ---------------------------------------------------------------- death bag
 
+AAshfallLootContainer* AAshfallLootContainer::SpawnEmptyDeathBag(UWorld* World, const FTransform& Where)
+{
+	if (!World || World->GetNetMode() == NM_Client)
+	{
+		return nullptr;
+	}
+	AAshfallLootContainer* Bag = World->SpawnActorDeferred<AAshfallLootContainer>(StaticClass(), Where, nullptr, nullptr,
+		ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+	if (Bag)
+	{
+		Bag->bDeathBag = true;
+		Bag->FinishSpawning(Where);
+	}
+	return Bag;
+}
+
 AAshfallLootContainer* AAshfallLootContainer::SpawnDeathBag(UWorld* World, const FVector& Where, UAshfallInventoryComponent* From)
 {
 	if (!World || !From)

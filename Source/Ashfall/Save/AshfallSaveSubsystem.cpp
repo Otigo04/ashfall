@@ -12,6 +12,13 @@
 #include "Save/AshfallSaveGame.h"
 #include "Save/AshfallSaveSettings.h"
 #include "Survival/AshfallSurvivalStatsComponent.h"
+#include "Building/AshfallBarricadeSlot.h"
+#include "Building/AshfallBuildPiece.h"
+#include "Building/AshfallBuildPieceDefinition.h"
+#include "Inventory/AshfallContainerComponent.h"
+#include "Inventory/AshfallItemPickup.h"
+#include "Inventory/AshfallLootContainer.h"
+#include "EngineUtils.h"
 
 #include "Engine/World.h"
 #include "GameFramework/GameStateBase.h"
@@ -21,6 +28,70 @@
 #include "TimerManager.h"
 
 #define LOCTEXT_NAMESPACE "AshfallSave"
+
+namespace
+{
+	FAshfallSavedItem ToSaved(const FAshfallItemStack& Stack, int32 EquipSlot = -1)
+	{
+		FAshfallSavedItem Saved;
+		Saved.Item = FSoftObjectPath(Stack.Item);
+		Saved.Count = Stack.Count;
+		Saved.Loaded = Stack.Loaded;
+		Saved.Cell = Stack.Cell;
+		Saved.bRotated = Stack.bRotated;
+		Saved.EquipSlot = EquipSlot;
+		return Saved;
+	}
+
+	/** An invalid stack (Item null) if the definition cannot be loaded any more. */
+	FAshfallItemStack FromSaved(const FAshfallSavedItem& Saved)
+	{
+		FAshfallItemStack Stack;
+		Stack.Item = Cast<UAshfallItemDefinition>(Saved.Item.TryLoad());
+		if (Stack.Item)
+		{
+			Stack.Count = Saved.Count;
+			Stack.Loaded = Saved.Loaded;
+			Stack.Cell = Saved.Cell;
+			Stack.bRotated = Saved.bRotated;
+		}
+		return Stack;
+	}
+
+	TArray<FAshfallSavedItem> SaveGrid(const UAshfallInventoryComponent* Bag)
+	{
+		TArray<FAshfallSavedItem> Out;
+		if (Bag)
+		{
+			for (const FAshfallItemStack& Stack : Bag->GetItems())
+			{
+				if (Stack.IsValid())
+				{
+					Out.Add(ToSaved(Stack));
+				}
+			}
+		}
+		return Out;
+	}
+
+	void LoadGrid(UAshfallInventoryComponent* Bag, const TArray<FAshfallSavedItem>& Saved)
+	{
+		if (!Bag)
+		{
+			return;
+		}
+		TArray<FAshfallItemStack> Grid;
+		for (const FAshfallSavedItem& Item : Saved)
+		{
+			const FAshfallItemStack Stack = FromSaved(Item);
+			if (Stack.IsValid())
+			{
+				Grid.Add(Stack);
+			}
+		}
+		Bag->SetContent(Grid, TArray<FAshfallItemStack>());
+	}
+}
 
 UAshfallSaveSubsystem* UAshfallSaveSubsystem::Get(const UWorld* World)
 {
@@ -58,7 +129,11 @@ void UAshfallSaveSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 	{
 		return;
 	}
-	EnsureLoaded();
+	if (EnsureLoaded())
+	{
+		// one tick later: while the world is still starting, a piece that is spawned has not begun play yet (no chest, no boards)
+		InWorld.GetTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this, [this]() { RestoreWorld(); }));
+	}
 	const float Minutes = UAshfallSaveSettings::Get()->AutosaveMinutes;
 	if (Minutes > 0.f)
 	{
@@ -125,7 +200,8 @@ FString UAshfallSaveSubsystem::Describe() const
 	{
 		Players += FString::Printf(TEXT("%s%s %s %d items"), Players.IsEmpty() ? TEXT("") : TEXT(", "), *Pair.Key, Pair.Value.bAlive ? TEXT("alive") : TEXT("dead"), Pair.Value.Items.Num());
 	}
-	return FString::Printf(TEXT("saved %s, level %s, players: %s"), *Save->SavedAt.ToString(), *Save->MapName, Players.IsEmpty() ? TEXT("none") : *Players);
+	return FString::Printf(TEXT("saved %s, level %s, players: %s; world: %s"), *Save->SavedAt.ToString(), *Save->MapName, Players.IsEmpty() ? TEXT("none") : *Players,
+		Save->bHasWorld ? *FString::Printf(TEXT("%d pieces, %d boards, %d containers, %d items on the ground"), Save->Pieces.Num(), Save->Slots.Num(), Save->Containers.Num(), Save->Pickups.Num()) : TEXT("not saved"));
 }
 
 bool UAshfallSaveSubsystem::SaveNow(const TCHAR* Reason)
@@ -166,6 +242,7 @@ bool UAshfallSaveSubsystem::SaveNow(const TCHAR* Reason)
 			}
 		}
 	}
+	CaptureWorld(*Save);
 	const FString Slot = UAshfallSaveSettings::Get()->SlotName;
 	const bool bOk = UGameplayStatics::SaveGameToSlot(Save, Slot, 0);
 	UE_LOG(LogAshfall, Log, TEXT("Save: %s (%s): %s"), bOk ? TEXT("written") : TEXT("FAILED"), Reason, *Describe());
@@ -221,6 +298,276 @@ void UAshfallSaveSubsystem::Tell(const FText& Message) const
 	}
 }
 
+// ---------------------------------------------------------------- world
+
+void UAshfallSaveSubsystem::CaptureWorld(UAshfallSaveGame& Into) const
+{
+	UWorld* World = GetWorld();
+	Into.Pieces.Reset();
+	Into.Slots.Reset();
+	Into.Containers.Reset();
+	Into.Pickups.Reset();
+
+	TMap<const AAshfallBuildPiece*, int32> Index;
+	TArray<const AAshfallBuildPiece*> Standing;
+	for (TActorIterator<AAshfallBuildPiece> It(World); It; ++It)
+	{
+		if (It->IsStanding() && It->GetDefinition())
+		{
+			Index.Add(*It, Standing.Num());
+			Standing.Add(*It);
+		}
+	}
+	for (const AAshfallBuildPiece* Piece : Standing)
+	{
+		FAshfallSavedPiece Saved;
+		Saved.Definition = FSoftObjectPath(Piece->GetDefinition());
+		Saved.LevelName = Piece->WasBuiltInGame() ? FName(NAME_None) : Piece->GetFName();
+		Saved.Transform = Piece->GetActorTransform();
+		Saved.InwardAngle = Piece->GetInwardAngle();
+		Saved.bOnGround = Piece->IsOnGround();
+		Saved.Health = Piece->GetHealth();
+		Saved.bOpen = Piece->IsOpen();
+		const TArray<TWeakObjectPtr<AAshfallBuildPiece>>& Below = Piece->GetSupportedBy();
+		for (int32 Joint = 0; Joint < Below.Num(); ++Joint)
+		{
+			const int32* Found = Below[Joint].IsValid() ? Index.Find(Below[Joint].Get()) : nullptr;
+			if (Found)
+			{
+				Saved.Supports.Add(*Found);
+				Saved.SupportSteps.Add(Piece->GetSupportSteps().IsValidIndex(Joint) ? Piece->GetSupportSteps()[Joint] : 0);
+			}
+		}
+		if (const AAshfallLootContainer* Chest = Piece->GetStorage())
+		{
+			Saved.StorageItems = SaveGrid(Chest->GetContents());
+		}
+		Into.Pieces.Add(Saved);
+	}
+
+	for (TActorIterator<AAshfallBarricadeSlot> It(World); It; ++It)
+	{
+		FAshfallSavedSlot Saved;
+		Saved.Layers = It->GetLayerCount();
+		Saved.LayerHealth = It->GetLayerHealth();
+		const AAshfallBuildPiece* Owner = Cast<AAshfallBuildPiece>(It->GetOwner());
+		if (Owner)
+		{
+			const int32* PieceIndex = Index.Find(Owner);
+			const int32 Opening = Owner->GetOpeningSlots().IndexOfByPredicate([Slot = *It](const TWeakObjectPtr<AActor>& Other) { return Other.Get() == Slot; });
+			if (!PieceIndex || Opening == INDEX_NONE)
+			{
+				continue;
+			}
+			Saved.PieceIndex = *PieceIndex;
+			Saved.OpeningIndex = Opening;
+		}
+		else
+		{
+			Saved.LevelName = It->GetFName();
+		}
+		if (Saved.Layers > 0 || Saved.PieceIndex < 0)
+		{
+			Into.Slots.Add(Saved);
+		}
+	}
+
+	for (TActorIterator<AAshfallLootContainer> It(World); It; ++It)
+	{
+		if (It->IsStorage() || !It->GetContents())
+		{
+			continue;   // a chest goes with its piece
+		}
+		FAshfallSavedContainer Saved;
+		Saved.bDeathBag = It->IsDeathBag();
+		Saved.LevelName = Saved.bDeathBag ? FName(NAME_None) : It->GetFName();
+		Saved.Transform = It->GetActorTransform();
+		Saved.Items = SaveGrid(It->GetContents());
+		Into.Containers.Add(Saved);
+	}
+
+	for (TActorIterator<AAshfallItemPickup> It(World); It; ++It)
+	{
+		if (It->IsCarried() || !It->Stack.IsValid())
+		{
+			continue;
+		}
+		FAshfallSavedPickup Saved;
+		Saved.LevelName = It->IsLevelPlaced() ? It->GetFName() : FName(NAME_None);
+		Saved.Transform = It->GetActorTransform();
+		Saved.Item = ToSaved(It->Stack);
+		Into.Pickups.Add(Saved);
+	}
+	Into.bHasWorld = true;
+}
+
+void UAshfallSaveSubsystem::RestoreWorld()
+{
+	UWorld* World = GetWorld();
+	if (!Save || !Save->bHasWorld || !World)
+	{
+		return;
+	}
+
+	// pieces: the ones of the level are found by name (and go if they are not in the save: they fell or were taken down)
+	TMap<FName, AAshfallBuildPiece*> InLevel;
+	for (TActorIterator<AAshfallBuildPiece> It(World); It; ++It)
+	{
+		if (!It->WasBuiltInGame())
+		{
+			InLevel.Add(It->GetFName(), *It);
+		}
+	}
+	TArray<AAshfallBuildPiece*> Actors;
+	Actors.Init(nullptr, Save->Pieces.Num());
+	int32 Spawned = 0;
+	for (int32 i = 0; i < Save->Pieces.Num(); ++i)
+	{
+		const FAshfallSavedPiece& Saved = Save->Pieces[i];
+		if (!Saved.LevelName.IsNone())
+		{
+			AAshfallBuildPiece** Found = InLevel.Find(Saved.LevelName);
+			Actors[i] = Found ? *Found : nullptr;
+			if (Found)
+			{
+				InLevel.Remove(Saved.LevelName);
+			}
+			continue;
+		}
+		UAshfallBuildPieceDefinition* Definition = Cast<UAshfallBuildPieceDefinition>(Saved.Definition.TryLoad());
+		if (!Definition)
+		{
+			UE_LOG(LogAshfall, Warning, TEXT("Save: piece %s cannot be loaded, skipped."), *Saved.Definition.ToString());
+			continue;
+		}
+		Actors[i] = AAshfallBuildPiece::SpawnRestored(World, Definition, Saved.Transform, Saved.InwardAngle, Saved.bOnGround);
+		++Spawned;
+	}
+	for (const TPair<FName, AAshfallBuildPiece*>& Gone : InLevel)
+	{
+		Gone.Value->Destroy();
+	}
+	for (int32 i = 0; i < Save->Pieces.Num(); ++i)
+	{
+		AAshfallBuildPiece* Piece = Actors[i];
+		const FAshfallSavedPiece& Saved = Save->Pieces[i];
+		if (!Piece)
+		{
+			continue;
+		}
+		if (Saved.LevelName.IsNone())
+		{
+			TArray<AAshfallBuildPiece*> Below;
+			TArray<int32> Steps;
+			for (int32 Joint = 0; Joint < Saved.Supports.Num(); ++Joint)
+			{
+				if (Actors.IsValidIndex(Saved.Supports[Joint]) && Actors[Saved.Supports[Joint]])
+				{
+					Below.Add(Actors[Saved.Supports[Joint]]);
+					Steps.Add(Saved.SupportSteps.IsValidIndex(Joint) ? Saved.SupportSteps[Joint] : 0);
+				}
+			}
+			Piece->RestoreSupports(Below, Steps);
+		}
+		Piece->RestoreState(Saved.Health, Saved.bOpen);
+		if (AAshfallLootContainer* Chest = Piece->GetStorage())
+		{
+			LoadGrid(Chest->GetContents(), Saved.StorageItems);
+		}
+	}
+	AAshfallBuildPiece::RecheckSupport(World);
+
+	// boards
+	TMap<FName, AAshfallBarricadeSlot*> LevelSlots;
+	for (TActorIterator<AAshfallBarricadeSlot> It(World); It; ++It)
+	{
+		if (!Cast<AAshfallBuildPiece>(It->GetOwner()))
+		{
+			LevelSlots.Add(It->GetFName(), *It);
+		}
+	}
+	for (const FAshfallSavedSlot& Saved : Save->Slots)
+	{
+		AAshfallBarricadeSlot* Slot = nullptr;
+		if (Saved.PieceIndex >= 0)
+		{
+			const AAshfallBuildPiece* Owner = Actors.IsValidIndex(Saved.PieceIndex) ? Actors[Saved.PieceIndex] : nullptr;
+			if (Owner && Owner->GetOpeningSlots().IsValidIndex(Saved.OpeningIndex))
+			{
+				Slot = Cast<AAshfallBarricadeSlot>(Owner->GetOpeningSlots()[Saved.OpeningIndex].Get());
+			}
+		}
+		else if (AAshfallBarricadeSlot** Found = LevelSlots.Find(Saved.LevelName))
+		{
+			Slot = *Found;
+		}
+		if (Slot)
+		{
+			Slot->RestoreLayers(Saved.Layers, Saved.LayerHealth);
+		}
+	}
+
+	// containers: what was rolled at the start of this world is replaced by what the save holds
+	TMap<FName, AAshfallLootContainer*> Crates;
+	for (TActorIterator<AAshfallLootContainer> It(World); It; ++It)
+	{
+		if (It->IsLevelPlaced())
+		{
+			Crates.Add(It->GetFName(), *It);
+		}
+	}
+	for (const FAshfallSavedContainer& Saved : Save->Containers)
+	{
+		if (Saved.bDeathBag)
+		{
+			if (AAshfallLootContainer* Bag = AAshfallLootContainer::SpawnEmptyDeathBag(World, Saved.Transform))
+			{
+				LoadGrid(Bag->GetContents(), Saved.Items);
+			}
+		}
+		else if (AAshfallLootContainer** Found = Crates.Find(Saved.LevelName))
+		{
+			LoadGrid((*Found)->GetContents(), Saved.Items);
+		}
+	}
+
+	// items on the ground
+	TMap<FName, AAshfallItemPickup*> Lying;
+	for (TActorIterator<AAshfallItemPickup> It(World); It; ++It)
+	{
+		if (It->IsLevelPlaced() && !It->IsCarried())
+		{
+			Lying.Add(It->GetFName(), *It);
+		}
+	}
+	for (const FAshfallSavedPickup& Saved : Save->Pickups)
+	{
+		const FAshfallItemStack Stack = FromSaved(Saved.Item);
+		if (!Stack.IsValid())
+		{
+			continue;
+		}
+		if (!Saved.LevelName.IsNone())
+		{
+			if (AAshfallItemPickup** Found = Lying.Find(Saved.LevelName))
+			{
+				(*Found)->RestoreStack(Stack);
+				Lying.Remove(Saved.LevelName);
+			}
+		}
+		else
+		{
+			AAshfallItemPickup::SpawnAt(World, Stack, Saved.Transform.GetLocation(), Saved.Transform.Rotator().Yaw);
+		}
+	}
+	for (const TPair<FName, AAshfallItemPickup*>& Taken : Lying)
+	{
+		Taken.Value->Destroy();   // somebody picked it up
+	}
+	UE_LOG(LogAshfall, Log, TEXT("Save: world restored: %d pieces (%d built), %d boards entries, %d containers, %d items on the ground."),
+		Save->Pieces.Num(), Spawned, Save->Slots.Num(), Save->Containers.Num(), Save->Pickups.Num());
+}
+
 // ---------------------------------------------------------------- profiles
 
 FString UAshfallSaveSubsystem::GetPlayerKey(const APlayerState* Player) const
@@ -267,14 +614,7 @@ FAshfallPlayerProfile UAshfallSaveSubsystem::CaptureProfile(const AController* P
 		{
 			if (Stack.IsValid())
 			{
-				FAshfallSavedItem Saved;
-				Saved.Item = FSoftObjectPath(Stack.Item);
-				Saved.Count = Stack.Count;
-				Saved.Loaded = Stack.Loaded;
-				Saved.Cell = Stack.Cell;
-				Saved.bRotated = Stack.bRotated;
-				Saved.EquipSlot = EquipSlot;
-				Profile.Items.Add(Saved);
+				Profile.Items.Add(ToSaved(Stack, EquipSlot));
 			}
 		};
 		for (const FAshfallItemStack& Stack : Bag->GetItems())
@@ -313,17 +653,12 @@ bool UAshfallSaveSubsystem::ApplyProfile(APlayerController* Player, const FAshfa
 		Equipped.SetNum(static_cast<int32>(EAshfallEquipSlot::Count));
 		for (const FAshfallSavedItem& Saved : Profile.Items)
 		{
-			FAshfallItemStack Stack;
-			Stack.Item = Cast<UAshfallItemDefinition>(Saved.Item.TryLoad());
+			const FAshfallItemStack Stack = FromSaved(Saved);
 			if (!Stack.Item)
 			{
 				UE_LOG(LogAshfall, Warning, TEXT("Save: item %s of %s cannot be loaded, skipped."), *Saved.Item.ToString(), *Profile.Name);
 				continue;
 			}
-			Stack.Count = Saved.Count;
-			Stack.Loaded = Saved.Loaded;
-			Stack.Cell = Saved.Cell;
-			Stack.bRotated = Saved.bRotated;
 			if (Saved.EquipSlot >= 0)
 			{
 				if (Equipped.IsValidIndex(Saved.EquipSlot))
@@ -445,6 +780,48 @@ static FAutoConsoleCommandWithWorld CmdDumpPlayers(
 				UE_LOG(LogAshfall, Display, TEXT("DumpPlayers:   %s x%d loaded %d cell %d,%d%s slot %d"), *FPaths::GetBaseFilename(Item.Item.ToString()), Item.Count, Item.Loaded,
 					Item.Cell.X, Item.Cell.Y, Item.bRotated ? TEXT(" rotated") : TEXT(""), Item.EquipSlot);
 			}
+		}
+	}));
+
+static FAutoConsoleCommandWithWorld CmdDumpWorld(
+	TEXT("Ashfall.DumpWorld"), TEXT("Logs what would be saved of the world right now."),
+	FConsoleCommandWithWorldDelegate::CreateLambda([](UWorld* World)
+	{
+		UAshfallSaveSubsystem* Saves = UAshfallSaveSubsystem::Get(World);
+		if (!Saves)
+		{
+			return;
+		}
+		UAshfallSaveGame* Now = NewObject<UAshfallSaveGame>();
+		Saves->CaptureWorld(*Now);
+		auto Items = [](const TArray<FAshfallSavedItem>& List)
+		{
+			FString Out;
+			for (const FAshfallSavedItem& Item : List)
+			{
+				Out += FString::Printf(TEXT(" %sx%d@%d,%d"), *FPaths::GetBaseFilename(Item.Item.ToString()), Item.Count, Item.Cell.X, Item.Cell.Y);
+			}
+			return Out;
+		};
+		UE_LOG(LogAshfall, Display, TEXT("DumpWorld: %d pieces, %d boards, %d containers, %d items on the ground"), Now->Pieces.Num(), Now->Slots.Num(), Now->Containers.Num(), Now->Pickups.Num());
+		for (int32 i = 0; i < Now->Pieces.Num(); ++i)
+		{
+			const FAshfallSavedPiece& P = Now->Pieces[i];
+			UE_LOG(LogAshfall, Display, TEXT("DumpWorld: piece %d %s %s at %s health %.0f open %d ground %d supports %d%s"), i, *FPaths::GetBaseFilename(P.Definition.ToString()),
+				P.LevelName.IsNone() ? TEXT("built") : *P.LevelName.ToString(), *P.Transform.GetLocation().ToCompactString(), P.Health, P.bOpen, P.bOnGround, P.Supports.Num(),
+				P.StorageItems.Num() ? *(FString(TEXT(" chest:")) + Items(P.StorageItems)) : TEXT(""));
+		}
+		for (const FAshfallSavedSlot& S : Now->Slots)
+		{
+			UE_LOG(LogAshfall, Display, TEXT("DumpWorld: boards piece %d opening %d level %s layers %d health %.0f"), S.PieceIndex, S.OpeningIndex, *S.LevelName.ToString(), S.Layers, S.LayerHealth);
+		}
+		for (const FAshfallSavedContainer& C : Now->Containers)
+		{
+			UE_LOG(LogAshfall, Display, TEXT("DumpWorld: container %s %s at %s:%s"), C.bDeathBag ? TEXT("bag") : *C.LevelName.ToString(), C.bDeathBag ? TEXT("(death bag)") : TEXT(""), *C.Transform.GetLocation().ToCompactString(), *Items(C.Items));
+		}
+		for (const FAshfallSavedPickup& K : Now->Pickups)
+		{
+			UE_LOG(LogAshfall, Display, TEXT("DumpWorld: ground %s %s x%d at %s"), K.LevelName.IsNone() ? TEXT("dropped") : *K.LevelName.ToString(), *FPaths::GetBaseFilename(K.Item.Item.ToString()), K.Item.Count, *K.Transform.GetLocation().ToCompactString());
 		}
 	}));
 

@@ -60,6 +60,10 @@ public:
 	void InitStorage(const FText& Name, const FIntPoint& Grid);
 	bool IsStorage() const { return bStorage; }
 
+	/** True for a crate or locker that was placed in a level (not a death bag, not a chest of a build piece). */
+	bool IsLevelPlaced() const { return !bDeathBag && !bStorage; }
+	/** Server, loading a save: an empty death bag exactly here (the caller fills its content). */
+	static AAshfallLootContainer* SpawnEmptyDeathBag(UWorld* World, const FTransform& Where);
 	/** Server: a bag at Where with everything the dead player carried. Null if there was nothing. */
 	static AAshfallLootContainer* SpawnDeathBag(UWorld* World, const FVector& Where, UAshfallInventoryComponent* From);
 

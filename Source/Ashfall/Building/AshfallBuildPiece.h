@@ -35,6 +35,23 @@ public:
 		const TArray<int32>& SupportSteps = TArray<int32>());
 
 	/**
+	 * Server, loading a save: spawns a piece without looking at its support (the whole set is linked and checked afterwards,
+	 * see RestoreSupports and RecheckSupport).
+	 */
+	static AAshfallBuildPiece* SpawnRestored(UWorld* World, UAshfallBuildPieceDefinition* Definition, const FTransform& Transform, float InwardAngleDegrees, bool bOnGround);
+	/** Server, loading a save: the pieces this one rests on, with the overhang step of each joint. */
+	void RestoreSupports(const TArray<AAshfallBuildPiece*>& Below, const TArray<int32>& Steps);
+	/** Server, loading a save: hit points and door state. */
+	void RestoreState(float NewHealth, bool bNewOpen);
+	/** True for a piece a player built (or a debug command spawned) during play; false for one that was placed in the level. */
+	bool WasBuiltInGame() const { return bBuiltInGame; }
+	float GetInwardAngle() const { return InwardAngleDegrees; }
+	const TArray<TWeakObjectPtr<AAshfallBuildPiece>>& GetSupportedBy() const { return SupportedBy; }
+	const TArray<int32>& GetSupportSteps() const { return SupportSteps; }
+	/** The boardable openings this piece made, in the order they were made. */
+	const TArray<TWeakObjectPtr<AActor>>& GetOpeningSlots() const { return OpeningSlots; }
+
+	/**
 	 * Server: the piece falls now (its support is gone, or a debug command). Debris and sound go out to everybody, the pieces
 	 * that rested on it are looked at next.
 	 */
@@ -107,6 +124,7 @@ private:
 
 	float Health = 0.f;
 	bool bBroken = false;
+	bool bBuiltInGame = false;
 
 	/** Server: the angle (in the piece's space) of the side that faces the inside, where the boards of its openings sit. */
 	float InwardAngleDegrees = 0.f;

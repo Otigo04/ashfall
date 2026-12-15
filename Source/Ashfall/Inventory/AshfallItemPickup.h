@@ -41,6 +41,12 @@ public:
 	/** For something already falling (the gun of a dead enemy): rides on that physics body and uses its mesh. */
 	static AAshfallItemPickup* SpawnCarried(const FAshfallItemStack& Stack, UPrimitiveComponent* Body, UMeshComponent* Mesh);
 
+	/** True for a pickup that was placed in a level; false for one that was dropped or spawned during play. */
+	bool IsLevelPlaced() const { return !bSpawnedInGame; }
+	/** True while it rides on a falling body (a dead enemy's gun); that one is not saved. */
+	bool IsCarried() const { return CarrierBody != nullptr; }
+	/** Server, loading a save: what is left of a level-placed pickup. */
+	void RestoreStack(const FAshfallItemStack& NewStack);
 	/** Removes the item from the world, including a borrowed mesh and body. */
 	void Consume();
 
@@ -49,6 +55,7 @@ protected:
 
 private:
 	void BuildVisual();
+	bool bSpawnedInGame = false;
 	UFUNCTION() void OnRep_Stack();
 
 	UPROPERTY(VisibleAnywhere, Category = "Pickup") TObjectPtr<USceneComponent> Root;

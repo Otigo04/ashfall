@@ -166,6 +166,16 @@ void AAshfallBarricadeSlot::SetLayerCount(int32 NewCount)
 	ForceNetUpdate();
 }
 
+void AAshfallBarricadeSlot::RestoreLayers(int32 NewCount, float NewLayerHealth)
+{
+	CancelWork(FText::GetEmpty());
+	SetLayerCount(NewCount);
+	if (LayerCount > 0 && Definition)
+	{
+		LayerHealth = FMath::Clamp(NewLayerHealth, 1.f, Definition->HealthPerLayer);
+	}
+}
+
 void AAshfallBarricadeSlot::DebugSetLayers(int32 NewCount)
 {
 	CancelWork(FText::GetEmpty());

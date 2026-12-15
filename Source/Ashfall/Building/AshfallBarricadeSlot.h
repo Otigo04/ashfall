@@ -83,6 +83,8 @@ public:
 
 	/** Debug: sets the layers without cost or time (server only). */
 	void DebugSetLayers(int32 NewCount);
+	/** Server, loading a save: boards and the hit points of the outer one. */
+	void RestoreLayers(int32 NewCount, float NewLayerHealth);
 
 protected:
 	virtual void BeginPlay() override;

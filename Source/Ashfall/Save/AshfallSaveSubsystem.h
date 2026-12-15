@@ -8,6 +8,8 @@ class AController;
 class APlayerController;
 class APlayerState;
 class UAshfallSaveGame;
+struct FAshfallSavedItem;
+struct FAshfallItemStack;
 struct FAshfallPlayerProfile;
 
 /**
@@ -43,6 +45,8 @@ public:
 	FString GetPlayerKey(const APlayerState* Player) const;
 	/** The loaded save, or null if there is none (yet). */
 	const UAshfallSaveGame* GetLoadedSave() const { return Save; }
+	/** Reads the world (pieces, boards, containers, items on the ground) into the save. */
+	void CaptureWorld(UAshfallSaveGame& Into) const;
 	/** What would be saved for this player right now. */
 	FAshfallPlayerProfile CaptureProfile(const AController* Player) const;
 	/** Writes what the save holds, for logs. */
@@ -51,6 +55,8 @@ public:
 private:
 	bool IsServer() const;
 	UAshfallSaveGame* EnsureLoaded();
+	/** Puts the saved world back; runs once when the world has started play. */
+	void RestoreWorld();
 	bool ApplyProfile(APlayerController* Player, const FAshfallPlayerProfile& Profile);
 	void TryRestore(TWeakObjectPtr<APlayerController> Player, int32 Attempt);
 	void OnTearDown(UWorld* InWorld);

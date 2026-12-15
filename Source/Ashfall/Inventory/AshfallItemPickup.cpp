@@ -121,6 +121,7 @@ AAshfallItemPickup* AAshfallItemPickup::SpawnAt(UWorld* World, const FAshfallIte
 		nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
 	Pickup->Stack = Stack;
 	Pickup->Stack.World = nullptr;
+	Pickup->bSpawnedInGame = true;
 	Pickup->FinishSpawning(FTransform(FRotator(0.f, Yaw, 0.f), Floor));
 	return Pickup;
 }
@@ -193,6 +194,17 @@ void AAshfallItemPickup::Interact_Implementation(APawn* Interactor)
 FGameplayTag AAshfallItemPickup::GetInteractionTag_Implementation() const
 {
 	return FGameplayTag::RequestGameplayTag(FName(TEXT("Interaction.Pickup")), false);
+}
+
+void AAshfallItemPickup::RestoreStack(const FAshfallItemStack& NewStack)
+{
+	if (HasAuthority() && NewStack.IsValid())
+	{
+		Stack = NewStack;
+		Stack.World = nullptr;
+		OnRep_Stack();
+		ForceNetUpdate();
+	}
 }
 
 void AAshfallItemPickup::Consume()

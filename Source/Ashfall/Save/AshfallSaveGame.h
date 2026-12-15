@@ -45,6 +45,63 @@ struct FAshfallPlayerProfile
 	UPROPERTY(SaveGame) TArray<FAshfallSavedItem> Items;
 };
 
+/** A built piece. Pieces placed in a level are told apart by their name (LevelName); the others are spawned again. */
+USTRUCT()
+struct FAshfallSavedPiece
+{
+	GENERATED_BODY()
+
+	UPROPERTY(SaveGame) FSoftObjectPath Definition;
+	/** Not None: this piece was placed in the level and is still standing; the rest of the entry is its state. */
+	UPROPERTY(SaveGame) FName LevelName = NAME_None;
+	UPROPERTY(SaveGame) FTransform Transform;
+	UPROPERTY(SaveGame) float InwardAngle = 0.f;
+	UPROPERTY(SaveGame) bool bOnGround = true;
+	UPROPERTY(SaveGame) float Health = 0.f;
+	UPROPERTY(SaveGame) bool bOpen = false;
+	/** Indices into the list of pieces, and the overhang step of each joint. */
+	UPROPERTY(SaveGame) TArray<int32> Supports;
+	UPROPERTY(SaveGame) TArray<int32> SupportSteps;
+	/** Content of the chest of a storage piece. */
+	UPROPERTY(SaveGame) TArray<FAshfallSavedItem> StorageItems;
+};
+
+/** Boards in an opening: of a piece (PieceIndex, OpeningIndex) or of a slot placed in the level (LevelName). */
+USTRUCT()
+struct FAshfallSavedSlot
+{
+	GENERATED_BODY()
+
+	UPROPERTY(SaveGame) int32 PieceIndex = -1;
+	UPROPERTY(SaveGame) int32 OpeningIndex = 0;
+	UPROPERTY(SaveGame) FName LevelName = NAME_None;
+	UPROPERTY(SaveGame) int32 Layers = 0;
+	UPROPERTY(SaveGame) float LayerHealth = 0.f;
+};
+
+/** A crate of the level (by name) or a death bag (spawned again). Items keep their cell in the grid. */
+USTRUCT()
+struct FAshfallSavedContainer
+{
+	GENERATED_BODY()
+
+	UPROPERTY(SaveGame) FName LevelName = NAME_None;
+	UPROPERTY(SaveGame) bool bDeathBag = false;
+	UPROPERTY(SaveGame) FTransform Transform;
+	UPROPERTY(SaveGame) TArray<FAshfallSavedItem> Items;
+};
+
+/** An item lying on the ground: one of the level that is still there (by name) or one that was dropped. */
+USTRUCT()
+struct FAshfallSavedPickup
+{
+	GENERATED_BODY()
+
+	UPROPERTY(SaveGame) FName LevelName = NAME_None;
+	UPROPERTY(SaveGame) FTransform Transform;
+	UPROPERTY(SaveGame) FAshfallSavedItem Item;
+};
+
 /** The save slot: data only. Written and read by UAshfallSaveSubsystem (host only). */
 UCLASS()
 class ASHFALL_API UAshfallSaveGame : public USaveGame
@@ -58,4 +115,11 @@ public:
 	UPROPERTY(SaveGame) FString MapName;
 	/** Player key (see UAshfallSaveSubsystem::GetPlayerKey) -> profile. Players that are away keep theirs. */
 	UPROPERTY(SaveGame) TMap<FString, FAshfallPlayerProfile> Profiles;
+
+	/** False for a save that holds players only. */
+	UPROPERTY(SaveGame) bool bHasWorld = false;
+	UPROPERTY(SaveGame) TArray<FAshfallSavedPiece> Pieces;
+	UPROPERTY(SaveGame) TArray<FAshfallSavedSlot> Slots;
+	UPROPERTY(SaveGame) TArray<FAshfallSavedContainer> Containers;
+	UPROPERTY(SaveGame) TArray<FAshfallSavedPickup> Pickups;
 };

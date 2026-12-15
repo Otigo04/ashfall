@@ -1,6 +1,6 @@
 # M7 – Speichern und Laden
 
-> **Status:** Plan von Orhan bestätigt (2026-12-15), M7a gebaut (wartet auf Abnahme), M7b als Nächstes · **Größe:** M · **Hängt ab von:** M3 (Inventar), M6 (Basisbau)
+> **Status:** Plan von Orhan bestätigt (2026-12-15), M7a und M7b gebaut (warten auf Abnahme), M7c als Nächstes · **Größe:** M · **Hängt ab von:** M3 (Inventar), M6 (Basisbau)
 > **Quelle:** `docs/ROADMAP.md` (M7), `CLAUDE.md` Abschnitt 4.5 und 5.7.
 > Mit Orhan wird Deutsch gesprochen; Code, Bezeichner, Kommentare, Commit-Messages und Texte im Spiel sind Englisch.
 
@@ -37,7 +37,11 @@ Der Host speichert die Welt und jeden Spieler; beim nächsten Start geht es weit
   - **Spieler-Schlüssel (Einschränkung Phase 1):** Das NULL-Subsystem vergibt bei jedem Start neue zufällige IDs, darum taugt die `UniqueNetId` noch nicht. Bis zum Steam-Schritt gilt der Gastname (`Survivor1` = Host, danach in Beitrittsreihenfolge). Mit Steam wird automatisch die echte ID benutzt (`GetPlayerKey`).
   - **Geprüft (Konsole, Listen Server):** Zustand herstellen (Hammer, Bretter, Nägel, Pistole im Slot, Hunger 40, Durst 25, Gesundheit 70, Ort), speichern, Prozess beenden, neu starten: gleicher Ort, gleiche Werte, gleiche 5 Teile mit gleichen Plätzen, Pistole im Pistolen-Slot. **Nicht geprüft:** Taste F5 und die Meldung von Hand, mehrere Spieler (kommt mit M7d), Gruppen-Tod löscht den Stand (M7d).
   - **Debug:** `Ashfall.Save`, `Ashfall.DeleteSave`, `Ashfall.DumpSave` (was der geladene Stand enthält), `Ashfall.DumpPlayers` (was jetzt gespeichert würde).
-- [ ] **M7b – Bauteile, Container, Items.** Alle gebauten Teile (Definition, Transform, Lebenspunkte, Tür offen, Stützdaten), Verrammelungen (auch die im Level gesetzten), Kisteninhalt, Loot-Container, Items am Boden, Todes-Beutel.
+- [x] **M7b – Bauteile, Container, Items.** Alle gebauten Teile (Definition, Transform, Lebenspunkte, Tür offen, Stützdaten), Verrammelungen (auch die im Level gesetzten), Kisteninhalt, Loot-Container, Items am Boden, Todes-Beutel. **(gebaut 2026-12-15, Konsole getestet, wartet auf Abnahme)**
+  - **Gespeichert:** gebaute Teile (Definition, Ort, Drehung, Lebenspunkte, Tür offen, auf Boden, Stützen mit Überhang-Schritt, Kisteninhalt), Bretter in Öffnungen (von gebauten Teilen und im Level gesetzte), Kisten und Schränke im Level (Inhalt), Todes-Beutel, Items am Boden (abgeworfene und die im Level liegenden).
+  - **Laden:** Eine Runde nach Welt-Start (vorher haben neue Teile noch kein BeginPlay, also keine Truhe und keine Öffnungen). Gebaute Teile werden ohne Stützprüfung gesetzt, dann alle verbunden, dann **eine** Prüfung für alle (`RecheckSupport`). Dinge aus dem Level werden über ihren Namen gefunden: was im Stand fehlt (aufgehoben, eingestürzt), wird entfernt; was drin ist, bekommt den gespeicherten Zustand. Container im Level werden mit dem Gespeicherten **ersetzt** (das Auswürfeln beim Start gilt nicht mehr).
+  - **Geprüft (Konsole):** Boden, Truhe mit 4 Brettern, Fensterwand mit 1 Brettlage, 1 abgeworfener Nagel-Stapel, Level-Container und Level-Items; speichern, Prozess beenden, neu starten, `Ashfall.DumpWorld` vorher und nachher: gleich (Teile, Stützen, Truhe, Bretter, Items). **Nicht geprüft:** aufgehobenes Level-Item verschwindet nach dem Laden, Tür offen, Todes-Beutel, kaputtes Bauteil mit Lebenspunkten unter Maximum.
+  - **Debug:** `Ashfall.DumpWorld`, `Ashfall.DebugDropItem <Spieler> <Item> [Anzahl]`.
 - [ ] **M7c – Zombies, Tageszeit, Quest.** Lebende Zombies, Bevölkerung als "bereits ausgewürfelt", Tageszeit, `SharedQuestStage`.
 - [ ] **M7d – Abschluss.** Meldungen im Spiel ("Game saved"), Gruppen-Tod löscht den Stand (Schalter), Mehrspielertest (Host + 3 Clients speichern, alle beenden, neu starten, Clients treten wieder bei und bekommen ihr Profil), Doku und Abnahmeschritte für Orhan.
 
