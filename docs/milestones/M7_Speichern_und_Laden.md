@@ -1,6 +1,6 @@
 # M7 – Speichern und Laden
 
-> **Status:** Plan von Orhan bestätigt (2026-12-15), M7a bis M7c gebaut (warten auf Abnahme), M7d als Nächstes · **Größe:** M · **Hängt ab von:** M3 (Inventar), M6 (Basisbau)
+> **Status:** Plan von Orhan bestätigt (2026-12-15), M7a bis M7d gebaut, wartet auf Handabnahme · **Größe:** M · **Hängt ab von:** M3 (Inventar), M6 (Basisbau)
 > **Quelle:** `docs/ROADMAP.md` (M7), `CLAUDE.md` Abschnitt 4.5 und 5.7.
 > Mit Orhan wird Deutsch gesprochen; Code, Bezeichner, Kommentare, Commit-Messages und Texte im Spiel sind Englisch.
 
@@ -47,7 +47,21 @@ Der Host speichert die Welt und jeden Spieler; beim nächsten Start geht es weit
   - **Laden:** Die Zombies der neuen Welt werden entfernt und durch die gespeicherten ersetzt, die Planung der Bevölkerung wird mit den gespeicherten Plätzen überschrieben. Zombies starten wieder ruhig (Zustand Idle), schlafende werden vom Zombie-Subsystem wieder nach Abstand eingeschläfert. **Tote Zombies und Leichen kommen nicht zurück** (nur ihre fallengelassenen Items am Boden).
   - **Geprüft (Konsole):** 11 Zombies (10 ausgewürfelt + 1 im Level), 1 getötet, Uhr 20.5 h und Quest-Stand 3 gesetzt, gespeichert, Prozess beendet, neu gestartet: 10 Zombies, **kein** neues Auswürfeln (Log "live here this match" fehlt), Uhr läuft ab 20.5 h weiter, Quest-Stand 3. **Nicht geprüft:** Menschen-Gegner (die Testkarte `L_Test_Warehouse` hat keine), verletzter Zombie mit weniger Lebenspunkten.
   - **Debug:** `Ashfall.DebugSetWorld <Stunden> <QuestStand>`, `Ashfall.DebugKillAi <Zombie|Enemy> [Anzahl]`; `Ashfall.DumpWorld` zeigt jetzt auch Zombies, Gegner, Zeit.
-- [ ] **M7d – Abschluss.** Meldungen im Spiel ("Game saved"), Gruppen-Tod löscht den Stand (Schalter), Mehrspielertest (Host + 3 Clients speichern, alle beenden, neu starten, Clients treten wieder bei und bekommen ihr Profil), Doku und Abnahmeschritte für Orhan.
+- [x] **M7d – Abschluss.** Meldungen im Spiel ("Game saved"), Gruppen-Tod löscht den Stand (Schalter), Mehrspielertest (Host + 3 Clients speichern, alle beenden, neu starten, Clients treten wieder bei und bekommen ihr Profil), Doku und Abnahmeschritte für Orhan. **(gebaut 2026-12-15, Konsole getestet, wartet auf Abnahme)**
+  - **Meldungen:** "Game saved" bei F5 (nur Host; ein Client sieht "Only the host can save") und bei jedem Autosave (alle Spieler).
+  - **Gruppen-Tod:** Der Stand wird gelöscht (Schalter `bDeleteSaveOnGroupWipe` in Project Settings > Game > Ashfall Save, Standard an); danach schreibt diese Welt nichts mehr. Schalter aus: der Lauf startet vom letzten Stand neu.
+  - **Geprüft (Konsole, Host + 1 Client, zwei Prozess-Läufe):** Host und Client bekommen Sachen, Hunger, Durst, speichern; beide Prozesse beendet; neu gestartet, Client tritt wieder bei (neue zufällige Netz-ID): bekommt als `Survivor2` seinen Rucksack (4+2 Bretter, 3 Nägel) und Hunger 55 zurück, Host seinen Hammer. Gruppen-Tod: Datei danach weg.
+  - **Nicht geprüft:** 4 Spieler, Steam-IDs, Meldung auf dem Bildschirm von Hand.
+
+### Abnahme für Orhan (im Editor, ein Spieler)
+
+1. Im Editor mit `L_Test_Warehouse` spielen. Ein paar Bretter und Nägel aufheben, einen Boden und eine Truhe bauen, Bretter in die Truhe legen, ein Item fallen lassen.
+2. **F5** drücken. Erwartet: Meldung "Game saved".
+3. Spiel beenden (Stop) und wieder starten. Erwartet: Du stehst an derselben Stelle, hast dieselben Sachen und Werte, Boden und Truhe (mit Inhalt) stehen, das fallengelassene Item liegt da, schon eingesammelte Level-Items fehlen weiterhin.
+4. Zombies: Einen töten, F5, Stop, Start. Erwartet: Er bleibt tot, die anderen stehen etwa dort, wo sie waren, es werden keine neuen ausgewürfelt.
+5. Eine Weile warten (Autosave nach 5 Minuten). Erwartet: "Game saved".
+6. Den Stand löschen: Konsole `Ashfall.DeleteSave`, Stop, Start. Erwartet: frische Welt.
+7. Tod: Sterben (alle). Erwartet: Game Over; nach Neustart ist der Stand weg (Standard "Hardcore").
 
 ## 5. Grenzen (bewusst)
 

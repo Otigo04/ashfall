@@ -143,7 +143,13 @@ void UAshfallSaveSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 	const float Minutes = UAshfallSaveSettings::Get()->AutosaveMinutes;
 	if (Minutes > 0.f)
 	{
-		InWorld.GetTimerManager().SetTimer(AutosaveTimer, FTimerDelegate::CreateWeakLambda(this, [this]() { SaveNow(TEXT("autosave")); }),
+		InWorld.GetTimerManager().SetTimer(AutosaveTimer, FTimerDelegate::CreateWeakLambda(this, [this]()
+			{
+				if (SaveNow(TEXT("autosave")))
+				{
+					Tell(LOCTEXT("Autosaved", "Game saved"));
+				}
+			}),
 			Minutes * 60.f, true);
 	}
 }
