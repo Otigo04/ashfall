@@ -27,6 +27,8 @@ enum class EAshfallSocketKind : uint8
 	FloorEdge,
 	/** The top of a wall: roofs and walls above join here. */
 	WallTop,
+	/** The edge of a roof tile: the next tile joins here. */
+	RoofEdge,
 };
 
 /**

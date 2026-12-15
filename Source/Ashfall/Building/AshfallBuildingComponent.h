@@ -5,6 +5,7 @@
 #include "Building/AshfallBuildPieceDefinition.h"
 #include "AshfallBuildingComponent.generated.h"
 
+class AAshfallBuildPiece;
 class AStaticMeshActor;
 class UMaterialInstanceDynamic;
 
@@ -84,7 +85,12 @@ private:
 	bool CanOwnerAct() const;
 	void UpdatePreview();
 	/** Finds the socket pairing that puts Piece closest to Wanted (planar, within MaxCm). Fills OutSnapped with where and how it then stands. */
-	bool FindSocketSnap(const UAshfallBuildPieceDefinition& Piece, const FTransform& Wanted, float MaxCm, FTransform& OutSnapped, float* OutAttachAngle = nullptr) const;
+	bool FindSocketSnap(const UAshfallBuildPieceDefinition& Piece, const FTransform& Wanted, float MaxCm, FTransform& OutSnapped, float* OutAttachAngle = nullptr,
+		FVector* OutSocketAt = nullptr) const;
+	/** Every standing piece that Piece, built at Where, is joined to (a roof tile on four walls rests on all four). */
+	void GatherSupports(const UAshfallBuildPieceDefinition& Piece, const FTransform& Where, TArray<AAshfallBuildPiece*>& Out, TArray<FVector>* OutJoints = nullptr) const;
+	/** Solid ground under the middle and under the ground points. */
+	bool GroundUnder(const UAshfallBuildPieceDefinition& Piece, const FTransform& Where) const;
 	void ShowGhost();
 	void TakeCost(const UAshfallBuildPieceDefinition& Piece);
 };

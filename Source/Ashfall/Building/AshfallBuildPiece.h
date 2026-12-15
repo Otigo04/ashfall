@@ -27,7 +27,24 @@ public:
 	virtual void OnConstruction(const FTransform& Transform) override;
 
 	/** Server only. */
-	static AAshfallBuildPiece* Spawn(UWorld* World, UAshfallBuildPieceDefinition* Definition, const FTransform& Transform, float InwardAngleDegrees = 0.f);
+	static AAshfallBuildPiece* Spawn(UWorld* World, UAshfallBuildPieceDefinition* Definition, const FTransform& Transform, float InwardAngleDegrees = 0.f,
+		const TArray<AAshfallBuildPiece*>& SupportedBy = TArray<AAshfallBuildPiece*>(), bool bOnGround = true);
+
+	/**
+	 * Server: the piece falls now (its support is gone, or a debug command). Debris and sound go out to everybody, the pieces
+	 * that rested on it are looked at next.
+	 */
+	void Collapse();
+
+	/**
+	 * Server: a piece stands when it is on the ground itself or rests on a piece that stands. Everything else is going to fall.
+	 * Called whenever a piece is gone.
+	 */
+	static void RecheckSupport(UWorld* World);
+
+	bool IsStanding() const { return !bBroken; }
+	int32 GetSupportCount() const { return SupportedBy.Num(); }
+	bool IsOnGround() const { return bOnGround; }
 
 	const UAshfallBuildPieceDefinition* GetDefinition() const { return Definition; }
 
@@ -65,4 +82,12 @@ private:
 	/** Server: the boardable openings this piece made; they go with it. */
 	TArray<TWeakObjectPtr<AActor>> OpeningSlots;
 	void MakeOpenings();
+	void ScheduleCollapse();
+
+	/** Server: the pieces this one is joined to and rests on; a piece with none of them standing and not on the ground falls. */
+	TArray<TWeakObjectPtr<AAshfallBuildPiece>> SupportedBy;
+	/** Server: stands on the ground itself (a floor on the terrain, a fence). Pieces placed by hand in a level count as on the ground. */
+	bool bOnGround = true;
+	bool bCollapsePending = false;
+	FTimerHandle CollapseTimer;
 };

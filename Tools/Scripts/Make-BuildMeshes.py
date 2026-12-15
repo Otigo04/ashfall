@@ -14,7 +14,8 @@ import bpy
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 EXPORT = os.path.join(ROOT, "ExternalAssets", "Export", "Building")
 SOURCES = os.path.join(ROOT, "ExternalAssets", "Blender", "Building")
-COLOURS = {"MI_WoodLight": (0.36, 0.22, 0.11, 1), "MI_WoodDark": (0.13, 0.08, 0.045, 1), "MI_SteelDark": (0.08, 0.085, 0.09, 1)}
+COLOURS = {"MI_WoodLight": (0.36, 0.22, 0.11, 1), "MI_WoodDark": (0.13, 0.08, 0.045, 1), "MI_SteelDark": (0.08, 0.085, 0.09, 1),
+           "MI_Rust": (0.32, 0.14, 0.07, 1)}
 
 
 def material(name):
@@ -184,6 +185,17 @@ def wall_with_opening(name, width, sill, height):
     finish_with_collision(name, parts, collision)
 
 
+def wood_roof():
+    """2 m x 2 m, 0.2 m thick, pivot the middle of the underside: a dark slab under eight overlapping rusty sheets."""
+    empty_scene()
+    rnd = random.Random(53)
+    parts = [box("slab", (1.99, 1.99, 0.12), (0.0, 0.0, 0.06), "MI_WoodDark", bevel=0.01)]
+    for i in range(8):
+        y = -0.875 + i * 0.25
+        parts.append(box("sheet", (1.99, 0.26, 0.08), (0.0, y, 0.16 + rnd.uniform(-0.003, 0.003)), "MI_Rust", bevel=0.006))
+    finish("SM_Build_WoodRoof", parts)
+
+
 def hammer():
     """Lies flat, handle along X."""
     empty_scene()
@@ -205,4 +217,5 @@ wood_floor()
 wood_wall()
 wall_with_opening("SM_Build_WoodDoorway", 1.3, 0.0, 2.1)
 wall_with_opening("SM_Build_WoodWindowWall", 1.2, 1.0, 1.0)
+wood_roof()
 hammer()

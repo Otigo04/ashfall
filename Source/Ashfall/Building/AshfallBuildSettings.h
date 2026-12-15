@@ -35,6 +35,10 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Placement", meta = (ClampMin = "50"))
 	float MaxDistanceCm = 350.f;
 
+	/** A piece that joins another may sit this far above or below the builder's feet (cm): a roof lies on walls 3 m up. */
+	UPROPERTY(Config, EditAnywhere, Category = "Placement", meta = (ClampMin = "50"))
+	float MaxAttachHeightCm = 380.f;
+
 	/** Extra distance the server accepts, for network lag (cm). */
 	UPROPERTY(Config, EditAnywhere, Category = "Placement", meta = (ClampMin = "0"))
 	float LagToleranceCm = 75.f;
@@ -57,6 +61,13 @@ public:
 
 	UPROPERTY(Config, EditAnywhere, Category = "Placement", meta = (ClampMin = "0"))
 	float AttachYawToleranceDegrees = 4.f;
+
+	/** A piece that lost its support falls after this long (seconds) plus up to the stagger, so a house comes down in pieces. */
+	UPROPERTY(Config, EditAnywhere, Category = "Collapse", meta = (ClampMin = "0"))
+	float CollapseDelaySeconds = 1.2f;
+
+	UPROPERTY(Config, EditAnywhere, Category = "Collapse", meta = (ClampMin = "0"))
+	float CollapseStaggerSeconds = 0.6f;
 
 	/** How much two pieces may reach into each other, so that joints and corners fit (cm). */
 	UPROPERTY(Config, EditAnywhere, Category = "Placement", meta = (ClampMin = "0"))

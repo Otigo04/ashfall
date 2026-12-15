@@ -148,9 +148,11 @@ floor_mesh = import_mesh("SM_Build_WoodFloor", BUILD_DIR)
 wall_mesh = import_mesh("SM_Build_WoodWall", BUILD_DIR)
 doorway_mesh = import_mesh("SM_Build_WoodDoorway", BUILD_DIR, wall_boxes(130.0, 0.0, 210.0))
 window_mesh = import_mesh("SM_Build_WoodWindowWall", BUILD_DIR, wall_boxes(120.0, 100.0, 100.0))
+roof_mesh = import_mesh("SM_Build_WoodRoof", BUILD_DIR)
 
 EDGE = unreal.AshfallSocketKind.FLOOR_EDGE
 TOP = unreal.AshfallSocketKind.WALL_TOP
+ROOF = unreal.AshfallSocketKind.ROOF_EDGE
 # A floor is 200 x 200 x 20. Its four edges offer a socket at the top and attach with the same four, each pointing away from the floor.
 edges = [(100, 0, 20, 0), (0, 100, 20, 90), (-100, 0, 20, 180), (0, -100, 20, -90)]
 floor = piece("DA_BuildPiece_WoodFloor", "Wooden floor", floor_mesh, 6, 3, 300.0,
@@ -159,7 +161,7 @@ floor = piece("DA_BuildPiece_WoodFloor", "Wooden floor", floor_mesh, 6, 3, 300.0
 # A wall is 200 wide (X), 20 thick (Y), 300 high. It stands on a floor edge with either face inward; its top offers a socket for
 # whatever comes next (roof, M6d-3).
 wall = piece("DA_BuildPiece_WoodWall", "Wooden wall", wall_mesh, 4, 2, 400.0,
-             [socket(TOP, 0, 0, 300, 0)], [socket(EDGE, 0, 0, 0, 90), socket(EDGE, 0, 0, 0, -90)], True, [], 6.0)
+             [socket(TOP, 0, 0, 300, 90), socket(TOP, 0, 0, 300, -90)], [socket(EDGE, 0, 0, 0, 90), socket(EDGE, 0, 0, 0, -90)], True, [], 6.0)
 
 
 
@@ -179,12 +181,19 @@ for name in ("DA_BuildPiece_WoodFloor", "DA_BuildPiece_WoodWall"):
     loaded.set_editor_property("breakable_by_zombies", False)
     assets.save_asset(BUILD_DIR + "/" + name, only_if_is_dirty=False)
 
-offers_top = [socket(TOP, 0, 0, 300, 0)]
+offers_top = [socket(TOP, 0, 0, 300, 90), socket(TOP, 0, 0, 300, -90)]   # a roof can lie on either side of the wall top
 wall_attach = [socket(EDGE, 0, 0, 0, 90), socket(EDGE, 0, 0, 0, -90)]
 piece("DA_BuildPiece_WoodDoorway", "Wooden doorway", doorway_mesh, 4, 2, 400.0, offers_top, wall_attach, True, [], 6.0,
       openings=[opening(BUILD_DIR + "/DA_Barricade_Door", 0.0, 130.0, 210.0)], zombies_break=False)
 piece("DA_BuildPiece_WoodWindowWall", "Wooden window wall", window_mesh, 4, 2, 400.0, offers_top, wall_attach, True, [], 6.0,
       openings=[opening(BUILD_DIR + "/DA_Barricade_Window", 100.0, 120.0, 100.0)], zombies_break=False)
+
+# A roof tile is 200 x 200 x 20 and lies on the wall tops with one of its edges on the middle of a wall; further tiles join its edges.
+roof_edges = [(100, 0, 0), (0, 100, 90), (-100, 0, 180), (0, -100, -90)]
+piece("DA_BuildPiece_WoodRoof", "Wooden roof", roof_mesh, 6, 3, 300.0,
+      [socket(ROOF, x, y, 10, a) for x, y, a in roof_edges],
+      [socket(TOP, x, y, 0, a) for x, y, a in roof_edges] + [socket(ROOF, x, y, 10, a) for x, y, a in roof_edges],
+      True, [], 6.0, zombies_break=False)
 
 # ---- supplies in the test level
 unreal.EditorLevelLibrary.load_level(MAP)

@@ -4,10 +4,13 @@
 #include "Building/AshfallBarricadeSlot.h"
 #include "Core/AshfallCollision.h"
 #include "Core/AshfallLog.h"
+#include "Building/AshfallBuildSettings.h"
 
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
+#include "TimerManager.h"
 #include "Net/UnrealNetwork.h"
 
 namespace
@@ -60,6 +63,10 @@ void AAshfallBuildPiece::BeginPlay()
 void AAshfallBuildPiece::EndPlay(const EEndPlayReason::Type Reason)
 {
 	UAshfallBreakableRegistry::Remove(this);
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(CollapseTimer);
+	}
 	if (HasAuthority())
 	{
 		for (const TWeakObjectPtr<AActor>& Slot : OpeningSlots)
@@ -122,6 +129,83 @@ void AAshfallBuildPiece::ApplyStructureDamage(float Amount, AActor* Attacker, co
 		SwitchOff();
 		SetLifeSpan(RemoveDelaySeconds);   // the multicast gets out before the actor is gone
 		UE_LOG(LogAshfall, Log, TEXT("%s is broken."), *GetName());
+		RecheckSupport(GetWorld());
+	}
+}
+
+void AAshfallBuildPiece::Collapse()
+{
+	if (!HasAuthority() || bBroken)
+	{
+		return;
+	}
+	bBroken = true;
+	bCollapsePending = false;
+	SwitchOff();
+	FlushNetDormancy();
+	Multicast_Hit(Mesh->Bounds.Origin, FVector::UpVector, true);   // debris and sound, and the switch-off on the clients
+	SetLifeSpan(RemoveDelaySeconds);
+	UE_LOG(LogAshfall, Log, TEXT("%s collapses."), *GetName());
+	RecheckSupport(GetWorld());
+}
+
+void AAshfallBuildPiece::ScheduleCollapse()
+{
+	if (bCollapsePending || bBroken || !GetWorld())
+	{
+		return;
+	}
+	bCollapsePending = true;
+	const UAshfallBuildSettings* Settings = UAshfallBuildSettings::Get();
+	const float Delay = Settings->CollapseDelaySeconds + FMath::FRand() * Settings->CollapseStaggerSeconds;
+	GetWorld()->GetTimerManager().SetTimer(CollapseTimer, this, &AAshfallBuildPiece::Collapse, FMath::Max(Delay, 0.01f), false);
+	UE_LOG(LogAshfall, Log, TEXT("%s has lost its support, falls in %.1f s."), *GetName(), Delay);
+}
+
+void AAshfallBuildPiece::RecheckSupport(UWorld* World)
+{
+	if (!World || World->GetNetMode() == NM_Client)
+	{
+		return;
+	}
+	TArray<AAshfallBuildPiece*> Standing;
+	for (TActorIterator<AAshfallBuildPiece> It(World); It; ++It)
+	{
+		if (!It->bBroken && !It->IsActorBeingDestroyed())
+		{
+			Standing.Add(*It);
+		}
+	}
+	// what is held up from the ground: start with the pieces on the ground, then everything that rests on those
+	TSet<const AAshfallBuildPiece*> Held;
+	for (const AAshfallBuildPiece* Piece : Standing)
+	{
+		if (Piece->bOnGround)
+		{
+			Held.Add(Piece);
+		}
+	}
+	for (bool bMore = true; bMore;)
+	{
+		bMore = false;
+		for (const AAshfallBuildPiece* Piece : Standing)
+		{
+			if (!Held.Contains(Piece) && Piece->SupportedBy.ContainsByPredicate([&Held](const TWeakObjectPtr<AAshfallBuildPiece>& Below)
+				{
+					return Below.IsValid() && Held.Contains(Below.Get());
+				}))
+			{
+				Held.Add(Piece);
+				bMore = true;
+			}
+		}
+	}
+	for (AAshfallBuildPiece* Piece : Standing)
+	{
+		if (!Held.Contains(Piece))
+		{
+			Piece->ScheduleCollapse();
+		}
 	}
 }
 
@@ -182,7 +266,8 @@ void AAshfallBuildPiece::MakeOpenings()
 	}
 }
 
-AAshfallBuildPiece* AAshfallBuildPiece::Spawn(UWorld* World, UAshfallBuildPieceDefinition* Definition, const FTransform& Transform, float InwardAngleDegrees)
+AAshfallBuildPiece* AAshfallBuildPiece::Spawn(UWorld* World, UAshfallBuildPieceDefinition* Definition, const FTransform& Transform, float InwardAngleDegrees,
+	const TArray<AAshfallBuildPiece*>& SupportedBy, bool bOnGround)
 {
 	if (!World || World->GetNetMode() == NM_Client || !Definition)
 	{
@@ -194,6 +279,11 @@ AAshfallBuildPiece* AAshfallBuildPiece::Spawn(UWorld* World, UAshfallBuildPieceD
 	{
 		Piece->Definition = Definition;
 		Piece->InwardAngleDegrees = InwardAngleDegrees;
+		Piece->bOnGround = bOnGround;
+		for (AAshfallBuildPiece* Below : SupportedBy)
+		{
+			Piece->SupportedBy.Add(Below);
+		}
 		Piece->FinishSpawning(Transform);
 	}
 	return Piece;
