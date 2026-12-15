@@ -1,5 +1,6 @@
 #include "Player/AshfallCharacter.h"
 #include "Building/AshfallBuildingComponent.h"
+#include "Crafting/AshfallCraftingComponent.h"
 
 #include "Camera/PlayerCameraManager.h"
 #include "Components/BoxComponent.h"
@@ -57,6 +58,7 @@ AAshfallCharacter::AAshfallCharacter(const FObjectInitializer& ObjectInitializer
 	Firearm = CreateDefaultSubobject<UAshfallFirearmComponent>(TEXT("Firearm"));
 	Melee = CreateDefaultSubobject<UAshfallMeleeComponent>(TEXT("Melee"));
 	Building = CreateDefaultSubobject<UAshfallBuildingComponent>(TEXT("Building"));
+	Crafting = CreateDefaultSubobject<UAshfallCraftingComponent>(TEXT("Crafting"));
 	Downed = CreateDefaultSubobject<UAshfallDownedComponent>(TEXT("Downed"));
 	SurvivalStats = CreateDefaultSubobject<UAshfallSurvivalStatsComponent>(TEXT("SurvivalStats"));
 	Inventory = CreateDefaultSubobject<UAshfallInventoryComponent>(TEXT("Inventory"));

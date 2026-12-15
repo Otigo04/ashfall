@@ -11,6 +11,7 @@ class UUserWidget;
 class AAshfallLootContainer;
 class UAshfallInventoryScreen;
 class UAshfallBuildMenu;
+class UAshfallCraftMenu;
 class UAshfallAimPromptWidget;
 class UAshfallCombatHudWidget;
 class UAshfallFirearmComponent;
@@ -74,6 +75,12 @@ public:
 
 	/** The build menu (B). Picking a piece closes it and starts build mode with that piece. */
 	bool IsBuildMenuOpen() const { return BuildMenu != nullptr; }
+	/** Server tells the owner to open the crafting menu of a station (the player used a workbench). */
+	UFUNCTION(Client, Reliable)
+	void Client_OpenCrafting(FGameplayTag Station);
+	void OpenCraftMenu(const FGameplayTag& Station);
+	void CloseCraftMenu();
+	bool IsCraftMenuOpen() const { return CraftMenu != nullptr; }
 	void OpenBuildMenu();
 	void CloseBuildMenu();
 	void ChooseBuildPiece(int32 Index);
@@ -194,6 +201,7 @@ private:
 
 	UPROPERTY(Transient) TObjectPtr<UAshfallInventoryScreen> InventoryScreen;
 	UPROPERTY(Transient) TObjectPtr<UAshfallBuildMenu> BuildMenu;
+	UPROPERTY(Transient) TObjectPtr<UAshfallCraftMenu> CraftMenu;
 	TWeakObjectPtr<AAshfallLootContainer> OpenContainer;
 	UPROPERTY(Transient) TObjectPtr<UAshfallAimPromptWidget> PromptWidget;
 	UPROPERTY(Transient) TObjectPtr<UAshfallCombatHudWidget> CombatHud;

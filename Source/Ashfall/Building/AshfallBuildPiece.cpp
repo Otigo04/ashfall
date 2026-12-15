@@ -381,7 +381,7 @@ bool AAshfallBuildPiece::CanInteract_Implementation(const APawn* Interactor) con
 	{
 		return false;
 	}
-	if (IsDoor())
+	if (IsDoor() || GetStationTag().IsValid())
 	{
 		return true;
 	}
@@ -397,6 +397,13 @@ void AAshfallBuildPiece::Interact_Implementation(APawn* Interactor)
 	if (IsDoor())
 	{
 		ToggleDoor(Interactor);
+	}
+	else if (GetStationTag().IsValid())
+	{
+		if (AAshfallPlayerController* Controller = Cast<AAshfallPlayerController>(Interactor ? Interactor->GetController() : nullptr))
+		{
+			Controller->Client_OpenCrafting(GetStationTag());
+		}
 	}
 	else if (Storage)
 	{
@@ -494,6 +501,10 @@ FText AAshfallBuildPiece::GetInteractionPrompt_Implementation() const
 	if (IsDoor() && !Dismantler)
 	{
 		return FText::Format(bOpen ? LOCTEXT("DoorShut", "Shut {0}  (G: dismantle)") : LOCTEXT("DoorOpen", "Open {0}  (G: dismantle)"), Definition->DisplayName);
+	}
+	if (GetStationTag().IsValid() && !Dismantler)
+	{
+		return FText::Format(LOCTEXT("StationUse", "Use {0}  (G: dismantle)"), Definition->DisplayName);
 	}
 	if (Storage && !Dismantler)
 	{

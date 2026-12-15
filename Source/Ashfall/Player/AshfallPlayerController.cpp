@@ -26,7 +26,9 @@
 #include "Widgets/SViewport.h"
 #include "Engine/Engine.h"
 #include "Save/AshfallSaveSubsystem.h"
+#include "Crafting/AshfallCraftingComponent.h"
 #include "UI/AshfallBuildMenu.h"
+#include "UI/AshfallCraftMenu.h"
 #include "UI/AshfallInventoryScreen.h"
 #include "UI/AshfallAimPromptWidget.h"
 #include "UI/AshfallCombatHudWidget.h"
@@ -302,7 +304,7 @@ void AAshfallPlayerController::OpenBuildMenu()
 {
 	UAshfallBuildingComponent* Building = GetBuilding();
 	const AAshfallCharacter* Body = GetAshfallCharacter();
-	if (BuildMenu || InventoryScreen || !Building || !Body || !IsLocalController() || Body->IsDowned())
+	if (BuildMenu || CraftMenu || InventoryScreen || !Building || !Body || !IsLocalController() || Body->IsDowned())
 	{
 		return;
 	}
@@ -326,6 +328,58 @@ void AAshfallPlayerController::OpenBuildMenu()
 	bShowMouseCursor = true;
 	SetIgnoreMoveInput(true);
 	SetIgnoreLookInput(true);
+}
+
+void AAshfallPlayerController::Client_OpenCrafting_Implementation(FGameplayTag Station)
+{
+	OpenCraftMenu(Station);
+}
+
+void AAshfallPlayerController::OpenCraftMenu(const FGameplayTag& Station)
+{
+	const AAshfallCharacter* Body = GetAshfallCharacter();
+	UAshfallCraftingComponent* Crafting = Body ? Body->FindComponentByClass<UAshfallCraftingComponent>() : nullptr;
+	if (CraftMenu || BuildMenu || InventoryScreen || !Crafting || !IsLocalController() || Body->IsDowned())
+	{
+		return;
+	}
+	CraftMenu = CreateWidget<UAshfallCraftMenu>(this, UAshfallCraftMenu::StaticClass());
+	if (!CraftMenu)
+	{
+		return;
+	}
+	if (UAshfallFirearmComponent* Firearm = GetFirearm())
+	{
+		Firearm->Holster();
+	}
+	CraftMenu->Crafting = Crafting;
+	CraftMenu->Station = Station;
+	CraftMenu->AddToViewport(25);
+	FInputModeGameAndUI Mode;
+	Mode.SetWidgetToFocus(CraftMenu->TakeWidget());
+	Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+	Mode.SetHideCursorDuringCapture(false);
+	SetInputMode(Mode);
+	bShowMouseCursor = true;
+	SetIgnoreMoveInput(true);
+	SetIgnoreLookInput(true);
+}
+
+void AAshfallPlayerController::CloseCraftMenu()
+{
+	if (!CraftMenu)
+	{
+		return;
+	}
+	CraftMenu->RemoveFromParent();
+	CraftMenu = nullptr;
+	if (!InventoryScreen && !BuildMenu)
+	{
+		SetInputMode(FInputModeGameOnly());
+		bShowMouseCursor = false;
+		SetIgnoreMoveInput(false);
+		SetIgnoreLookInput(false);
+	}
 }
 
 void AAshfallPlayerController::CloseBuildMenu()
@@ -487,6 +541,7 @@ UAshfallInventoryScreen* AAshfallPlayerController::OpenInventoryScreen()
 		return nullptr;
 	}
 	CloseBuildMenu();
+	CloseCraftMenu();
 	StopBuilding();
 	InventoryScreen->Inventory = Bag;
 	InventoryScreen->AddToViewport(30);
@@ -585,6 +640,7 @@ void AAshfallPlayerController::CloseInventory()
 void AAshfallPlayerController::OnUnPossess()
 {
 	CloseBuildMenu();
+	CloseCraftMenu();
 	CloseInventory();
 	Super::OnUnPossess();
 }
