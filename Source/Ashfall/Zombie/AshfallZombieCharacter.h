@@ -57,6 +57,10 @@ public:
 	static bool Spawn(UWorld* World, UAshfallZombieDefinition* Definition, const FVector& Floor, float Yaw,
 		TArray<TWeakObjectPtr<AAshfallZombieCharacter>>& Into);
 
+	/** The floor point under the body (what Spawn takes). */
+	FVector GetFloorPoint() const;
+	const UAshfallZombieDefinition* GetDefinition() const { return Definition; }
+
 	/** Server: far from every player. No AI, movement, animation or network updates until it is woken. */
 	void SetAsleep(bool bNewAsleep);
 	bool IsAsleep() const { return bAsleep; }

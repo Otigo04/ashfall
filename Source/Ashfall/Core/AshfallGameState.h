@@ -45,6 +45,8 @@ public:
 	/** Server only. */
 	void SetGameOver(bool bNewGameOver);
 
+	/** Server only (loading a save). */
+	void SetTimeOfDayHours(float Hours);
 	/** Server only. */
 	UFUNCTION(BlueprintCallable, Category = "Ashfall|World")
 	void SetWeatherState(FGameplayTag NewWeather);

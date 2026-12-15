@@ -56,6 +56,15 @@ void AAshfallGameState::AdvanceTimeOfDay()
 	OnTimeOfDayChanged.Broadcast(TimeOfDayHours);   // host sees it directly, clients through OnRep_TimeOfDay
 }
 
+void AAshfallGameState::SetTimeOfDayHours(float Hours)
+{
+	if (HasAuthority())
+	{
+		TimeOfDayHours = FMath::Fmod(FMath::Max(Hours, 0.f), 24.f);
+		OnTimeOfDayChanged.Broadcast(TimeOfDayHours);
+	}
+}
+
 void AAshfallGameState::SetWeatherState(FGameplayTag NewWeather)
 {
 	if (!HasAuthority() || NewWeather == WeatherState)

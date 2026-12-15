@@ -54,6 +54,12 @@ public:
 	/** Server: called by the zombie subsystem a few times a second. */
 	void ServerUpdate(const UAshfallZombieSubsystem& Subsystem, const TArray<APawn*>& Players);
 
+	/** True once this match's zombies were decided. */
+	bool IsPlanned() const { return bPlanned; }
+	/** The places that are still planned (no zombie there yet), for saving. */
+	void ExportPlan(TArray<FVector>& OutFloors, TArray<int32>& OutMixIndices) const;
+	/** Server, loading a save: what was planned and not yet real. Replaces the planning; nothing is rolled again. */
+	void ImportPlan(const TArray<FVector>& Floors, const TArray<int32>& MixIndices);
 	/** Planned zombies that do not exist yet. */
 	int32 NumPlanned() const { return Planned.Num(); }
 

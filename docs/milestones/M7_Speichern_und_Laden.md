@@ -1,6 +1,6 @@
 # M7 – Speichern und Laden
 
-> **Status:** Plan von Orhan bestätigt (2026-12-15), M7a und M7b gebaut (warten auf Abnahme), M7c als Nächstes · **Größe:** M · **Hängt ab von:** M3 (Inventar), M6 (Basisbau)
+> **Status:** Plan von Orhan bestätigt (2026-12-15), M7a bis M7c gebaut (warten auf Abnahme), M7d als Nächstes · **Größe:** M · **Hängt ab von:** M3 (Inventar), M6 (Basisbau)
 > **Quelle:** `docs/ROADMAP.md` (M7), `CLAUDE.md` Abschnitt 4.5 und 5.7.
 > Mit Orhan wird Deutsch gesprochen; Code, Bezeichner, Kommentare, Commit-Messages und Texte im Spiel sind Englisch.
 
@@ -42,7 +42,11 @@ Der Host speichert die Welt und jeden Spieler; beim nächsten Start geht es weit
   - **Laden:** Eine Runde nach Welt-Start (vorher haben neue Teile noch kein BeginPlay, also keine Truhe und keine Öffnungen). Gebaute Teile werden ohne Stützprüfung gesetzt, dann alle verbunden, dann **eine** Prüfung für alle (`RecheckSupport`). Dinge aus dem Level werden über ihren Namen gefunden: was im Stand fehlt (aufgehoben, eingestürzt), wird entfernt; was drin ist, bekommt den gespeicherten Zustand. Container im Level werden mit dem Gespeicherten **ersetzt** (das Auswürfeln beim Start gilt nicht mehr).
   - **Geprüft (Konsole):** Boden, Truhe mit 4 Brettern, Fensterwand mit 1 Brettlage, 1 abgeworfener Nagel-Stapel, Level-Container und Level-Items; speichern, Prozess beenden, neu starten, `Ashfall.DumpWorld` vorher und nachher: gleich (Teile, Stützen, Truhe, Bretter, Items). **Nicht geprüft:** aufgehobenes Level-Item verschwindet nach dem Laden, Tür offen, Todes-Beutel, kaputtes Bauteil mit Lebenspunkten unter Maximum.
   - **Debug:** `Ashfall.DumpWorld`, `Ashfall.DebugDropItem <Spieler> <Item> [Anzahl]`.
-- [ ] **M7c – Zombies, Tageszeit, Quest.** Lebende Zombies, Bevölkerung als "bereits ausgewürfelt", Tageszeit, `SharedQuestStage`.
+- [x] **M7c – Zombies, Tageszeit, Quest.** Lebende Zombies, Bevölkerung als "bereits ausgewürfelt", Tageszeit, `SharedQuestStage`. **(gebaut 2026-12-15, Konsole getestet, wartet auf Abnahme)**
+  - **Gespeichert:** pro Zombie-Bevölkerung (im Level, nach Name): ob schon ausgewürfelt und welche Plätze noch geplant sind (so wird **nicht neu gewürfelt**); alle lebenden Zombies (Art, Ort, Blickrichtung, Lebenspunkte); lebende Menschen-Gegner im Level (nach Name: Ort, Lebenspunkte, tote und fehlende werden entfernt); Tageszeit, Wetter, `SharedQuestStage`.
+  - **Laden:** Die Zombies der neuen Welt werden entfernt und durch die gespeicherten ersetzt, die Planung der Bevölkerung wird mit den gespeicherten Plätzen überschrieben. Zombies starten wieder ruhig (Zustand Idle), schlafende werden vom Zombie-Subsystem wieder nach Abstand eingeschläfert. **Tote Zombies und Leichen kommen nicht zurück** (nur ihre fallengelassenen Items am Boden).
+  - **Geprüft (Konsole):** 11 Zombies (10 ausgewürfelt + 1 im Level), 1 getötet, Uhr 20.5 h und Quest-Stand 3 gesetzt, gespeichert, Prozess beendet, neu gestartet: 10 Zombies, **kein** neues Auswürfeln (Log "live here this match" fehlt), Uhr läuft ab 20.5 h weiter, Quest-Stand 3. **Nicht geprüft:** Menschen-Gegner (die Testkarte `L_Test_Warehouse` hat keine), verletzter Zombie mit weniger Lebenspunkten.
+  - **Debug:** `Ashfall.DebugSetWorld <Stunden> <QuestStand>`, `Ashfall.DebugKillAi <Zombie|Enemy> [Anzahl]`; `Ashfall.DumpWorld` zeigt jetzt auch Zombies, Gegner, Zeit.
 - [ ] **M7d – Abschluss.** Meldungen im Spiel ("Game saved"), Gruppen-Tod löscht den Stand (Schalter), Mehrspielertest (Host + 3 Clients speichern, alle beenden, neu starten, Clients treten wieder bei und bekommen ihr Profil), Doku und Abnahmeschritte für Orhan.
 
 ## 5. Grenzen (bewusst)

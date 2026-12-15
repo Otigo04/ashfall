@@ -19,6 +19,12 @@
 #include "Inventory/AshfallItemPickup.h"
 #include "Inventory/AshfallLootContainer.h"
 #include "EngineUtils.h"
+#include "AI/AshfallEnemyCharacter.h"
+#include "Zombie/AshfallZombieCharacter.h"
+#include "Zombie/AshfallZombieDefinition.h"
+#include "Zombie/AshfallZombiePopulation.h"
+#include "GameplayTagContainer.h"
+#include "Components/CapsuleComponent.h"
 
 #include "Engine/World.h"
 #include "GameFramework/GameStateBase.h"
@@ -201,7 +207,7 @@ FString UAshfallSaveSubsystem::Describe() const
 		Players += FString::Printf(TEXT("%s%s %s %d items"), Players.IsEmpty() ? TEXT("") : TEXT(", "), *Pair.Key, Pair.Value.bAlive ? TEXT("alive") : TEXT("dead"), Pair.Value.Items.Num());
 	}
 	return FString::Printf(TEXT("saved %s, level %s, players: %s; world: %s"), *Save->SavedAt.ToString(), *Save->MapName, Players.IsEmpty() ? TEXT("none") : *Players,
-		Save->bHasWorld ? *FString::Printf(TEXT("%d pieces, %d boards, %d containers, %d items on the ground"), Save->Pieces.Num(), Save->Slots.Num(), Save->Containers.Num(), Save->Pickups.Num()) : TEXT("not saved"));
+		Save->bHasWorld ? *FString::Printf(TEXT("%d pieces, %d boards, %d containers, %d items on the ground, %d zombies, %d enemies, %.1f h"), Save->Pieces.Num(), Save->Slots.Num(), Save->Containers.Num(), Save->Pickups.Num(), Save->Zombies.Num(), Save->Enemies.Num(), Save->TimeOfDayHours) : TEXT("not saved"));
 }
 
 bool UAshfallSaveSubsystem::SaveNow(const TCHAR* Reason)
@@ -398,6 +404,57 @@ void UAshfallSaveSubsystem::CaptureWorld(UAshfallSaveGame& Into) const
 		Saved.Item = ToSaved(It->Stack);
 		Into.Pickups.Add(Saved);
 	}
+
+	// zombies and enemies
+	Into.Populations.Reset();
+	Into.Zombies.Reset();
+	Into.Enemies.Reset();
+	for (TActorIterator<AAshfallZombiePopulation> It(World); It; ++It)
+	{
+		if (It->IsPlanned())
+		{
+			FAshfallSavedPopulation Saved;
+			Saved.LevelName = It->GetFName();
+			It->ExportPlan(Saved.Floors, Saved.MixIndices);
+			Into.Populations.Add(Saved);
+		}
+	}
+	for (TActorIterator<AAshfallZombieCharacter> It(World); It; ++It)
+	{
+		const UAshfallHealthComponent* Health = It->FindComponentByClass<UAshfallHealthComponent>();
+		if (It->IsZombieDead() || !It->GetDefinition() || !Health || Health->IsDead())
+		{
+			continue;
+		}
+		FAshfallSavedZombie Saved;
+		Saved.Definition = FSoftObjectPath(It->GetDefinition());
+		Saved.Floor = It->GetFloorPoint();
+		Saved.Yaw = It->GetActorRotation().Yaw;
+		Saved.Health = Health->GetHealth();
+		Into.Zombies.Add(Saved);
+	}
+	for (TActorIterator<AAshfallEnemyCharacter> It(World); It; ++It)
+	{
+		const UAshfallHealthComponent* Health = It->FindComponentByClass<UAshfallHealthComponent>();
+		if (!Health || Health->IsDead())
+		{
+			continue;
+		}
+		FAshfallSavedEnemy Saved;
+		Saved.LevelName = It->GetFName();
+		Saved.Location = It->GetActorLocation();
+		Saved.Yaw = It->GetActorRotation().Yaw;
+		Saved.Health = Health->GetHealth();
+		Into.Enemies.Add(Saved);
+	}
+
+	// time, weather, quest
+	if (const AAshfallGameState* State = World->GetGameState<AAshfallGameState>())
+	{
+		Into.TimeOfDayHours = State->GetTimeOfDayHours();
+		Into.Weather = State->GetWeatherState().GetTagName();
+		Into.QuestStage = State->GetSharedQuestStage();
+	}
 	Into.bHasWorld = true;
 }
 
@@ -564,6 +621,72 @@ void UAshfallSaveSubsystem::RestoreWorld()
 	{
 		Taken.Value->Destroy();   // somebody picked it up
 	}
+	// zombies: the plan of every population comes back as it was (nothing is rolled again), living zombies stand up where they were
+	for (const FAshfallSavedPopulation& Saved : Save->Populations)
+	{
+		for (TActorIterator<AAshfallZombiePopulation> It(World); It; ++It)
+		{
+			if (It->GetFName() == Saved.LevelName)
+			{
+				It->ImportPlan(Saved.Floors, Saved.MixIndices);
+			}
+		}
+	}
+	if (Save->Populations.Num() || Save->Zombies.Num())
+	{
+		for (TActorIterator<AAshfallZombieCharacter> It(World); It; ++It)
+		{
+			if (!It->IsZombieDead())
+			{
+				It->Destroy();   // the ones of the new world; the saved ones replace them
+			}
+		}
+		TArray<TWeakObjectPtr<AAshfallZombieCharacter>> Made;
+		for (const FAshfallSavedZombie& Saved : Save->Zombies)
+		{
+			UAshfallZombieDefinition* Definition = Cast<UAshfallZombieDefinition>(Saved.Definition.TryLoad());
+			if (Definition && AAshfallZombieCharacter::Spawn(World, Definition, Saved.Floor, Saved.Yaw, Made))
+			{
+				if (UAshfallHealthComponent* Health = Made.Last()->FindComponentByClass<UAshfallHealthComponent>())
+				{
+					Health->RestoreHealth(Saved.Health);
+				}
+			}
+		}
+	}
+	if (Save->Enemies.Num())
+	{
+		TMap<FName, const FAshfallSavedEnemy*> Alive;
+		for (const FAshfallSavedEnemy& Saved : Save->Enemies)
+		{
+			Alive.Add(Saved.LevelName, &Saved);
+		}
+		for (TActorIterator<AAshfallEnemyCharacter> It(World); It; ++It)
+		{
+			const FAshfallSavedEnemy* const* Found = Alive.Find(It->GetFName());
+			if (!Found)
+			{
+				It->Destroy();   // it was killed before the save
+				continue;
+			}
+			It->SetActorLocationAndRotation((*Found)->Location, FRotator(0.f, (*Found)->Yaw, 0.f), false, nullptr, ETeleportType::TeleportPhysics);
+			if (UAshfallHealthComponent* Health = It->FindComponentByClass<UAshfallHealthComponent>())
+			{
+				Health->RestoreHealth((*Found)->Health);
+			}
+		}
+	}
+	if (AAshfallGameState* State = World->GetGameState<AAshfallGameState>())
+	{
+		State->SetTimeOfDayHours(Save->TimeOfDayHours);
+		if (!Save->Weather.IsNone())
+		{
+			State->SetWeatherState(FGameplayTag::RequestGameplayTag(Save->Weather, false));
+		}
+		State->SetSharedQuestStage(Save->QuestStage);
+	}
+	UE_LOG(LogAshfall, Log, TEXT("Save: zombies: %d alive, %d populations; enemies: %d alive; time %.1f h, quest stage %d."),
+		Save->Zombies.Num(), Save->Populations.Num(), Save->Enemies.Num(), Save->TimeOfDayHours, Save->QuestStage);
 	UE_LOG(LogAshfall, Log, TEXT("Save: world restored: %d pieces (%d built), %d boards entries, %d containers, %d items on the ground."),
 		Save->Pieces.Num(), Spawned, Save->Slots.Num(), Save->Containers.Num(), Save->Pickups.Num());
 }
@@ -755,6 +878,48 @@ static FAutoConsoleCommandWithWorld CmdDeleteSave(
 		}
 	}));
 
+static FAutoConsoleCommandWithWorldAndArgs CmdSetWorld(
+	TEXT("Ashfall.DebugSetWorld"), TEXT("Ashfall.DebugSetWorld <Hours> <QuestStage>: sets the shared clock and quest stage (server only)."),
+	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+	{
+		AAshfallGameState* State = World && World->GetNetMode() != NM_Client ? World->GetGameState<AAshfallGameState>() : nullptr;
+		if (State && Args.Num() >= 2)
+		{
+			State->SetTimeOfDayHours(FCString::Atof(*Args[0]));
+			State->SetSharedQuestStage(FCString::Atoi(*Args[1]));
+		}
+	}));
+
+static FAutoConsoleCommandWithWorldAndArgs CmdKillAi(
+	TEXT("Ashfall.DebugKillAi"), TEXT("Ashfall.DebugKillAi <Zombie|Enemy> [Count]: kills that many living ones (server only)."),
+	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+	{
+		if (!World || World->GetNetMode() == NM_Client || Args.IsEmpty())
+		{
+			return;
+		}
+		int32 Left = Args.Num() > 1 ? FCString::Atoi(*Args[1]) : 1;
+		const bool bZombie = Args[0].StartsWith(TEXT("Z"), ESearchCase::IgnoreCase);
+		TArray<AActor*> Victims;
+		if (bZombie)
+		{
+			for (TActorIterator<AAshfallZombieCharacter> It(World); It; ++It) { if (!It->IsZombieDead()) { Victims.Add(*It); } }
+		}
+		else
+		{
+			for (TActorIterator<AAshfallEnemyCharacter> It(World); It; ++It) { Victims.Add(*It); }
+		}
+		for (AActor* Victim : Victims)
+		{
+			const UAshfallHealthComponent* Health = Victim->FindComponentByClass<UAshfallHealthComponent>();
+			if (Left > 0 && Health && !Health->IsDead())
+			{
+				UGameplayStatics::ApplyDamage(Victim, 100000.f, nullptr, nullptr, UDamageType::StaticClass());
+				--Left;
+			}
+		}
+	}));
+
 static FAutoConsoleCommandWithWorld CmdDumpPlayers(
 	TEXT("Ashfall.DumpPlayers"), TEXT("Logs what would be saved for every player right now."),
 	FConsoleCommandWithWorldDelegate::CreateLambda([](UWorld* World)
@@ -818,6 +983,12 @@ static FAutoConsoleCommandWithWorld CmdDumpWorld(
 		for (const FAshfallSavedContainer& C : Now->Containers)
 		{
 			UE_LOG(LogAshfall, Display, TEXT("DumpWorld: container %s %s at %s:%s"), C.bDeathBag ? TEXT("bag") : *C.LevelName.ToString(), C.bDeathBag ? TEXT("(death bag)") : TEXT(""), *C.Transform.GetLocation().ToCompactString(), *Items(C.Items));
+		}
+		UE_LOG(LogAshfall, Display, TEXT("DumpWorld: %d zombies alive, %d populations planned (%d places), %d enemies alive, time %.2f h, weather %s, quest stage %d"), Now->Zombies.Num(), Now->Populations.Num(),
+			[&Now]() { int32 N = 0; for (const FAshfallSavedPopulation& P : Now->Populations) { N += P.Floors.Num(); } return N; }(), Now->Enemies.Num(), Now->TimeOfDayHours, *Now->Weather.ToString(), Now->QuestStage);
+		for (const FAshfallSavedZombie& Z : Now->Zombies)
+		{
+			UE_LOG(LogAshfall, Display, TEXT("DumpWorld: zombie %s at %s health %.0f"), *FPaths::GetBaseFilename(Z.Definition.ToString()), *Z.Floor.ToCompactString(), Z.Health);
 		}
 		for (const FAshfallSavedPickup& K : Now->Pickups)
 		{

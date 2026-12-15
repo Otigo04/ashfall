@@ -249,6 +249,30 @@ void AAshfallZombiePopulation::Plan(const TArray<APawn*>& Players)
 	UE_LOG(LogAshfall, Log, TEXT("%s: %d zombies live here this match (rolled %d)."), *GetName(), Planned.Num(), Wanted);
 }
 
+void AAshfallZombiePopulation::ExportPlan(TArray<FVector>& OutFloors, TArray<int32>& OutMixIndices) const
+{
+	for (const FPlannedZombie& Zombie : Planned)
+	{
+		OutFloors.Add(Zombie.Floor);
+		OutMixIndices.Add(Zombie.MixIndex);
+	}
+}
+
+void AAshfallZombiePopulation::ImportPlan(const TArray<FVector>& Floors, const TArray<int32>& MixIndices)
+{
+	Planned.Reset();
+	Materialized.Reset();
+	for (int32 i = 0; i < Floors.Num() && i < MixIndices.Num(); ++i)
+	{
+		if (Mix.IsValidIndex(MixIndices[i]) && Mix[MixIndices[i]].Definition)   // the mix may have changed since the save
+		{
+			Planned.Add({ Floors[i], MixIndices[i] });
+		}
+	}
+	bPlanned = true;
+	UE_LOG(LogAshfall, Log, TEXT("%s: %d planned zombies loaded from the save."), *GetName(), Planned.Num());
+}
+
 void AAshfallZombiePopulation::ServerUpdate(const UAshfallZombieSubsystem& Subsystem, const TArray<APawn*>& Players)
 {
 	const bool bFirst = !bPlanned;   // the planning update, and any before it that found nothing

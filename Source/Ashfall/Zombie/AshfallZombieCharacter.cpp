@@ -192,6 +192,11 @@ bool AAshfallZombieCharacter::Spawn(UWorld* World, UAshfallZombieDefinition* InD
 	return true;
 }
 
+FVector AAshfallZombieCharacter::GetFloorPoint() const
+{
+	return GetActorLocation() - FVector(0.f, 0.f, GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
+}
+
 void AAshfallZombieCharacter::SetAsleep(bool bNewAsleep)
 {
 	if (!HasAuthority() || bDead || bAsleep == bNewAsleep)

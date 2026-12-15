@@ -102,6 +102,41 @@ struct FAshfallSavedPickup
 	UPROPERTY(SaveGame) FAshfallSavedItem Item;
 };
 
+/** A zombie population of the level (by name): did it roll already, and which places are still planned. */
+USTRUCT()
+struct FAshfallSavedPopulation
+{
+	GENERATED_BODY()
+
+	UPROPERTY(SaveGame) FName LevelName = NAME_None;
+	UPROPERTY(SaveGame) TArray<FVector> Floors;
+	UPROPERTY(SaveGame) TArray<int32> MixIndices;
+};
+
+/** A zombie that is alive; it stands up again where it was. */
+USTRUCT()
+struct FAshfallSavedZombie
+{
+	GENERATED_BODY()
+
+	UPROPERTY(SaveGame) FSoftObjectPath Definition;
+	UPROPERTY(SaveGame) FVector Floor = FVector::ZeroVector;
+	UPROPERTY(SaveGame) float Yaw = 0.f;
+	UPROPERTY(SaveGame) float Health = 0.f;
+};
+
+/** A human enemy of the level (by name) that is alive. The ones missing from the save are gone. */
+USTRUCT()
+struct FAshfallSavedEnemy
+{
+	GENERATED_BODY()
+
+	UPROPERTY(SaveGame) FName LevelName = NAME_None;
+	UPROPERTY(SaveGame) FVector Location = FVector::ZeroVector;
+	UPROPERTY(SaveGame) float Yaw = 0.f;
+	UPROPERTY(SaveGame) float Health = 0.f;
+};
+
 /** The save slot: data only. Written and read by UAshfallSaveSubsystem (host only). */
 UCLASS()
 class ASHFALL_API UAshfallSaveGame : public USaveGame
@@ -122,4 +157,12 @@ public:
 	UPROPERTY(SaveGame) TArray<FAshfallSavedSlot> Slots;
 	UPROPERTY(SaveGame) TArray<FAshfallSavedContainer> Containers;
 	UPROPERTY(SaveGame) TArray<FAshfallSavedPickup> Pickups;
+
+	UPROPERTY(SaveGame) TArray<FAshfallSavedPopulation> Populations;
+	UPROPERTY(SaveGame) TArray<FAshfallSavedZombie> Zombies;
+	UPROPERTY(SaveGame) TArray<FAshfallSavedEnemy> Enemies;
+	UPROPERTY(SaveGame) float TimeOfDayHours = 14.f;
+	/** Gameplay tag name, empty = leave the weather as it starts. */
+	UPROPERTY(SaveGame) FName Weather = NAME_None;
+	UPROPERTY(SaveGame) int32 QuestStage = 0;
 };
