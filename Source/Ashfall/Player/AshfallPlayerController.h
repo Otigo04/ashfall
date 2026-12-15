@@ -10,6 +10,7 @@ class UInputMappingContext;
 class UUserWidget;
 class AAshfallLootContainer;
 class UAshfallInventoryScreen;
+class UAshfallBuildMenu;
 class UAshfallAimPromptWidget;
 class UAshfallCombatHudWidget;
 class UAshfallFirearmComponent;
@@ -70,6 +71,12 @@ public:
 	UFUNCTION(Client, Reliable)
 	void Client_CloseInventoryScreen();
 	bool IsInventoryOpen() const { return InventoryScreen != nullptr; }
+
+	/** The build menu (B). Picking a piece closes it and starts build mode with that piece. */
+	bool IsBuildMenuOpen() const { return BuildMenu != nullptr; }
+	void OpenBuildMenu();
+	void CloseBuildMenu();
+	void ChooseBuildPiece(int32 Index);
 
 	/** Server tells the owner a short message ("Bag full"); shown under the crosshair for NoticeSeconds. */
 	UFUNCTION(Client, Reliable)
@@ -166,10 +173,8 @@ private:
 	void OnWieldPistol();
 	void OnWieldBack();
 	void OnHolster();
-	/** B: build mode on or off. While it is on, the mouse buttons and R belong to building. */
+	/** B: opens the build menu (and closes it again). While build mode is on, the mouse buttons and R belong to building; the right mouse button leaves it. */
 	void OnBuildPressed();
-	/** Q in build mode: the next piece. */
-	void OnNextPiece();
 	/** G: takes one layer of boards off the opening in focus. */
 	void OnTearDownPressed();
 	/** Building component of the local character, or null. */
@@ -184,6 +189,7 @@ private:
 	UAshfallInventoryScreen* OpenInventoryScreen();
 
 	UPROPERTY(Transient) TObjectPtr<UAshfallInventoryScreen> InventoryScreen;
+	UPROPERTY(Transient) TObjectPtr<UAshfallBuildMenu> BuildMenu;
 	TWeakObjectPtr<AAshfallLootContainer> OpenContainer;
 	UPROPERTY(Transient) TObjectPtr<UAshfallAimPromptWidget> PromptWidget;
 	UPROPERTY(Transient) TObjectPtr<UAshfallCombatHudWidget> CombatHud;

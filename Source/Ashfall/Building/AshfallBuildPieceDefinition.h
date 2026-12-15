@@ -115,6 +115,8 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Piece|Door", meta = (EditCondition = "bDoor", ClampMin = "0.05")) float DoorSwingSeconds = 0.4f;
 	/** What this piece is a station for (Station.Workbench ...). Crafting asks for a station near the player. Empty = none. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Piece|Station", meta = (Categories = "Station")) FGameplayTag StationTag;
+	/** The tab of the build menu this piece is listed under. Empty = worked out from what the piece is (see GetMenuCategory). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Piece") FText MenuCategory;
 	/** Boardable doors and windows in the piece. The boards sit on the inner side, the one facing the floor it stands on. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Piece|Openings") TArray<FAshfallPieceOpening> Openings;
 	/** Off: zombies never pick this piece as a target (walls and floors of a house; the boards in the openings still fall). */
@@ -123,4 +125,34 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Piece|Durability", meta = (ClampMin = "1")) float MaxHealth = 200.f;
 	/** Sounds, splinters and where a zombie stands when it hits the piece. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Piece|Durability") FAshfallBreakProfile Break;
+
+	/** The build menu tab: the one set in MenuCategory, otherwise guessed from the piece (door, furniture, roof, wall, floor, defense). */
+	FText GetMenuCategory() const
+	{
+		if (!MenuCategory.IsEmpty())
+		{
+			return MenuCategory;
+		}
+		if (bDoor)
+		{
+			return NSLOCTEXT("Ashfall", "BuildTabDoors", "Doors");
+		}
+		if (bStorage || StationTag.IsValid())
+		{
+			return NSLOCTEXT("Ashfall", "BuildTabFurniture", "Furniture");
+		}
+		if (Attaches.ContainsByPredicate([](const FAshfallBuildSocket& Socket) { return Socket.Kind == EAshfallSocketKind::RoofEdge; }))
+		{
+			return NSLOCTEXT("Ashfall", "BuildTabRoofs", "Roofs");
+		}
+		if (bMustAttach || !Openings.IsEmpty())
+		{
+			return NSLOCTEXT("Ashfall", "BuildTabWalls", "Walls");
+		}
+		if (!Offers.IsEmpty())
+		{
+			return NSLOCTEXT("Ashfall", "BuildTabFloors", "Floors");
+		}
+		return NSLOCTEXT("Ashfall", "BuildTabDefense", "Defense");
+	}
 };

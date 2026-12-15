@@ -53,6 +53,8 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Ashfall|Interaction")
 	AActor* GetFocusedInteractable() const { return FocusedInteractable.Get(); }
+	/** What a player would use who looks from Start along Direction (unit vector): the usable thing closest to that ray that is in reach and in sight. */
+	AActor* FindInteractionTarget(const FVector& Start, const FVector& Direction) const;
 
 	UFUNCTION(BlueprintPure, Category = "Ashfall|Interaction")
 	float GetInteractionMaxDistance() const { return InteractionMaxDistance; }
@@ -162,7 +164,7 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ashfall|Interaction", meta = (ClampMin = "0"))
 	float InteractionRange = 250.f;
 
-	/** When the thin view ray hits nothing, a sphere of this radius (cm) is swept along it, so a crate can be targeted as a whole. 0 = ray only. */
+	/** How far (cm) from the view ray a usable thing may be and still be aimed at. The one closest to the ray wins; a ray through it counts as 0. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ashfall|Interaction", meta = (ClampMin = "0"))
 	float InteractionAimRadius = 35.f;
 

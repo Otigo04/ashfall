@@ -70,8 +70,7 @@ int32 UAshfallAimPromptWidget::NativePaint(const FPaintArgs& Args, const FGeomet
 			}
 		}
 		Lines.Emplace(Costs, FLinearColor::White);
-		Lines.Emplace(UAshfallBuildSettings::Get()->Pieces.Num() > 1
-			? TEXT("[LMB] Place   [R] Rotate   [Q] Next   [B] Done") : TEXT("[LMB] Place   [R] Rotate   [B] Done"), FLinearColor(0.65f, 0.65f, 0.68f));
+		Lines.Emplace(TEXT("[LMB] Place   [R] Rotate   [B] Menu   [RMB] Done"), FLinearColor(0.65f, 0.65f, 0.68f));
 		if (Building->GetPreviewCheck() != EAshfallBuildCheck::Ok)
 		{
 			Lines.Emplace(UAshfallBuildingComponent::Describe(Building->GetPreviewCheck()).ToString(), FLinearColor(1.f, 0.35f, 0.28f));

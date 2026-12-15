@@ -31,7 +31,8 @@ public:
 
 	/** Server only. */
 	static AAshfallBuildPiece* Spawn(UWorld* World, UAshfallBuildPieceDefinition* Definition, const FTransform& Transform, float InwardAngleDegrees = 0.f,
-		const TArray<AAshfallBuildPiece*>& SupportedBy = TArray<AAshfallBuildPiece*>(), bool bOnGround = true);
+		const TArray<AAshfallBuildPiece*>& SupportedBy = TArray<AAshfallBuildPiece*>(), bool bOnGround = true,
+		const TArray<int32>& SupportSteps = TArray<int32>());
 
 	/**
 	 * Server: the piece falls now (its support is gone, or a debug command). Debris and sound go out to everybody, the pieces
@@ -73,6 +74,7 @@ public:
 	bool IsStanding() const { return !bBroken; }
 	int32 GetSupportCount() const { return SupportedBy.Num(); }
 	bool IsOnGround() const { return bOnGround; }
+	int32 GetOverhangReach() const { return OverhangReach; }
 
 	const UAshfallBuildPieceDefinition* GetDefinition() const { return Definition; }
 
@@ -133,8 +135,12 @@ private:
 
 	/** Server: the pieces this one is joined to and rests on; a piece with none of them standing and not on the ground falls. */
 	TArray<TWeakObjectPtr<AAshfallBuildPiece>> SupportedBy;
+	/** Server: for each entry of SupportedBy, how many overhang steps the joint adds (0 = it rests on it, 1 = it only hangs off its side edge). Missing entries count 0. */
+	TArray<int32> SupportSteps;
 	/** Server: stands on the ground itself (a floor on the terrain, a fence). Pieces placed by hand in a level count as on the ground. */
 	bool bOnGround = true;
+	/** How many pieces' widths this one hangs out past the last piece that really rests on something (0 = rests itself). Server sets it; replicated so the preview of a client can judge too. */
+	UPROPERTY(Replicated) uint8 OverhangReach = 0;
 	bool bCollapsePending = false;
 	FTimerHandle CollapseTimer;
 

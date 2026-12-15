@@ -21,6 +21,7 @@
 #include "Inventory/AshfallItemDefinition.h"
 #include "Inventory/AshfallContainerComponent.h"
 #include "Inventory/AshfallLootContainer.h"
+#include "UI/AshfallBuildMenu.h"
 #include "UI/AshfallInventoryScreen.h"
 #include "UI/AshfallAimPromptWidget.h"
 #include "UI/AshfallCombatHudWidget.h"
@@ -239,9 +240,8 @@ void AAshfallPlayerController::SetupInputComponent()
 	BindKeyTo(EKeys::One, IE_Pressed, &AAshfallPlayerController::OnWieldPistol);
 	BindKeyTo(EKeys::Two, IE_Pressed, &AAshfallPlayerController::OnWieldBack);
 	BindKeyTo(EKeys::H, IE_Pressed, &AAshfallPlayerController::OnHolster);
-	// building: B on/off; while on, left mouse places, right mouse leaves, R rotates, Q picks the next piece
+	// building: B opens the build menu (pick a piece, build mode starts); while on, left mouse places, right mouse leaves, R rotates
 	BindKeyTo(EKeys::B, IE_Pressed, &AAshfallPlayerController::OnBuildPressed);
-	BindKeyTo(EKeys::Q, IE_Pressed, &AAshfallPlayerController::OnNextPiece);
 	// boarding up: E (interact) boards up the opening in focus, G takes a layer off (X and V belong to the shoulder view)
 	BindKeyTo(EKeys::G, IE_Pressed, &AAshfallPlayerController::OnTearDownPressed);
 	BindKeyTo(EKeys::Enter, IE_Pressed, &AAshfallPlayerController::OnRestartPressed);
@@ -272,23 +272,69 @@ void AAshfallPlayerController::StopBuilding()
 
 void AAshfallPlayerController::OnBuildPressed()
 {
+	if (BuildMenu)
+	{
+		CloseBuildMenu();
+		return;
+	}
+	OpenBuildMenu();
+}
+
+void AAshfallPlayerController::OpenBuildMenu()
+{
 	UAshfallBuildingComponent* Building = GetBuilding();
-	if (!Building || InventoryScreen)
+	const AAshfallCharacter* Body = GetAshfallCharacter();
+	if (BuildMenu || InventoryScreen || !Building || !Body || !IsLocalController() || Body->IsDowned())
 	{
 		return;
 	}
-	if (UAshfallFirearmComponent* Firearm = GetFirearm(); Firearm && !Building->IsBuilding())
+	BuildMenu = CreateWidget<UAshfallBuildMenu>(this, UAshfallBuildMenu::StaticClass());
+	if (!BuildMenu)
+	{
+		return;
+	}
+	if (UAshfallFirearmComponent* Firearm = GetFirearm())
 	{
 		Firearm->Holster();   // hands are for the hammer now
 	}
-	Building->ToggleBuildMode();
+	BuildMenu->Building = Building;
+	BuildMenu->AddToViewport(25);
+	// the mouse works the menu; the character stands still meanwhile (like the inventory screen)
+	FInputModeGameAndUI Mode;
+	Mode.SetWidgetToFocus(BuildMenu->TakeWidget());
+	Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+	Mode.SetHideCursorDuringCapture(false);
+	SetInputMode(Mode);
+	bShowMouseCursor = true;
+	SetIgnoreMoveInput(true);
+	SetIgnoreLookInput(true);
 }
 
-void AAshfallPlayerController::OnNextPiece()
+void AAshfallPlayerController::CloseBuildMenu()
 {
-	if (UAshfallBuildingComponent* Building = GetActiveBuilding())
+	if (!BuildMenu)
 	{
-		Building->NextPiece();
+		return;
+	}
+	BuildMenu->RemoveFromParent();
+	BuildMenu = nullptr;
+	if (!InventoryScreen)   // the inventory screen has its own input mode
+	{
+		SetInputMode(FInputModeGameOnly());
+		bShowMouseCursor = false;
+		SetIgnoreMoveInput(false);
+		SetIgnoreLookInput(false);
+	}
+}
+
+void AAshfallPlayerController::ChooseBuildPiece(int32 Index)
+{
+	UAshfallBuildingComponent* Building = GetBuilding();
+	CloseBuildMenu();
+	if (Building)
+	{
+		Building->SelectPiece(Index);
+		Building->StartBuildMode();   // does nothing when it already runs: the preview then follows the new piece
 	}
 }
 
@@ -422,6 +468,7 @@ UAshfallInventoryScreen* AAshfallPlayerController::OpenInventoryScreen()
 	{
 		return nullptr;
 	}
+	CloseBuildMenu();
 	StopBuilding();
 	InventoryScreen->Inventory = Bag;
 	InventoryScreen->AddToViewport(30);
@@ -519,6 +566,7 @@ void AAshfallPlayerController::CloseInventory()
 
 void AAshfallPlayerController::OnUnPossess()
 {
+	CloseBuildMenu();
 	CloseInventory();
 	Super::OnUnPossess();
 }
@@ -863,4 +911,27 @@ void AAshfallPlayerController::DrawDebugOverlay()
 		DrawDebugString(World, Other->GetActorLocation() + FVector(0.f, 0.f, 130.f), Text + VitalsText, nullptr, Color, 0.25f, true, 1.f);
 	}
 }
+#endif
+
+#if !UE_BUILD_SHIPPING
+// Ashfall.DebugBuildMenu [PieceIndex]: opens the build menu of the first local player; with a number it picks that piece like a click would.
+static FAutoConsoleCommandWithWorldAndArgs CmdDebugBuildMenu(
+	TEXT("Ashfall.DebugBuildMenu"), TEXT("Ashfall.DebugBuildMenu [PieceIndex]: opens the build menu; with an index it picks that piece."),
+	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+	{
+		AAshfallPlayerController* Controller = Cast<AAshfallPlayerController>(World->GetFirstPlayerController());
+		if (!Controller)
+		{
+			return;
+		}
+		if (Args.Num() > 0)
+		{
+			Controller->ChooseBuildPiece(FCString::Atoi(*Args[0]));
+		}
+		else
+		{
+			Controller->OpenBuildMenu();
+		}
+		UE_LOG(LogAshfall, Display, TEXT("DebugBuildMenu: menu %s"), Controller->IsBuildMenuOpen() ? TEXT("open") : TEXT("closed"));
+	}));
 #endif

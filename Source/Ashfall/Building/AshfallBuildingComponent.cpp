@@ -1,4 +1,5 @@
 #include "Building/AshfallBuildingComponent.h"
+#include "Inventory/AshfallItemPickup.h"
 #include "Inventory/AshfallContainerComponent.h"
 #include "Inventory/AshfallLootContainer.h"
 #include "Building/AshfallBuildPiece.h"
@@ -89,6 +90,14 @@ void UAshfallBuildingComponent::StopBuildMode()
 void UAshfallBuildingComponent::Rotate()
 {
 	ExtraYaw = FMath::Fmod(ExtraYaw + UAshfallBuildSettings::Get()->RotateStepDegrees, 360.f);
+}
+
+void UAshfallBuildingComponent::ListPieces(TArray<const UAshfallBuildPieceDefinition*>& Out)
+{
+	for (const TSoftObjectPtr<UAshfallBuildPieceDefinition>& Entry : UAshfallBuildSettings::Get()->Pieces)
+	{
+		Out.Add(Entry.LoadSynchronous());   // keeps the index of the settings list, also for a broken entry (null)
+	}
 }
 
 void UAshfallBuildingComponent::NextPiece()
@@ -379,6 +388,23 @@ EAshfallBuildCheck UAshfallBuildingComponent::Check(const UAshfallBuildPieceDefi
 		return EAshfallBuildCheck::TooFar;
 	}
 
+	// a piece that only hangs off other pieces must not reach too far past the last one that rests on something
+	if (bAttached && Piece->bMustAttach)
+	{
+		TArray<AAshfallBuildPiece*> Partners;
+		TArray<int32> Steps;
+		GatherSupports(*Piece, Where, Partners, nullptr, &Steps);
+		int32 Best = MAX_int32;
+		for (int32 Index = 0; Index < Partners.Num(); ++Index)
+		{
+			Best = FMath::Min(Best, Partners[Index]->GetOverhangReach() + (Steps.IsValidIndex(Index) ? Steps[Index] : 0));
+		}
+		if (Best != MAX_int32 && Best > Settings->MaxOverhangSteps)
+		{
+			return EAshfallBuildCheck::Overhang;
+		}
+	}
+
 	const FBoxSphereBounds Bounds = Piece->Mesh->GetBounds();
 
 	// otherwise it stands on the ground: solid floor under the middle and under the ends
@@ -399,6 +425,14 @@ EAshfallBuildCheck UAshfallBuildingComponent::Check(const UAshfallBuildPieceDefi
 	{
 		UE_LOG(LogAshfall, Verbose, TEXT("Build spot %s is taken by %s."), *Middle.ToCompactString(),
 			*GetNameSafe(InTheWay.FindByPredicate([](const FOverlapResult& Result) { return Result.bBlockingHit; })->GetActor()));
+		return EAshfallBuildCheck::Blocked;
+	}
+
+	// nothing is built over loose items (they would be buried and cannot be aimed at any more): pick them up first
+	TArray<FOverlapResult> Loose;
+	if (GetWorld()->OverlapMultiByChannel(Loose, Middle, Where.GetRotation(), ASHFALL_TRACE_INTERACT, FCollisionShape::MakeBox(Extent), Params)
+		&& Loose.ContainsByPredicate([](const FOverlapResult& Result) { return Cast<AAshfallItemPickup>(Result.GetActor()) != nullptr; }))
+	{
 		return EAshfallBuildCheck::Blocked;
 	}
 
@@ -463,7 +497,7 @@ bool UAshfallBuildingComponent::GroundUnder(const UAshfallBuildPieceDefinition& 
 	return true;
 }
 
-void UAshfallBuildingComponent::GatherSupports(const UAshfallBuildPieceDefinition& Piece, const FTransform& Where, TArray<AAshfallBuildPiece*>& Out, TArray<FVector>* OutJoints) const
+void UAshfallBuildingComponent::GatherSupports(const UAshfallBuildPieceDefinition& Piece, const FTransform& Where, TArray<AAshfallBuildPiece*>& Out, TArray<FVector>* OutJoints, TArray<int32>* OutSteps) const
 {
 	const UAshfallBuildSettings* Settings = UAshfallBuildSettings::Get();
 	if (Piece.Attaches.IsEmpty() || !Piece.Mesh)
@@ -491,7 +525,14 @@ void UAshfallBuildingComponent::GatherSupports(const UAshfallBuildPieceDefinitio
 					&& FVector::Dist(Where.TransformPosition(Mine.LocationCm), OfferAt) <= Settings->AttachToleranceCm
 					&& FMath::Abs(FRotator::NormalizeAxis(Where.Rotator().Yaw + Mine.AngleDegrees - (OfferAngle + 180.f))) <= Settings->AttachYawToleranceDegrees)
 				{
-					Out.AddUnique(Other);
+					const int32 Index = Out.AddUnique(Other);
+					if (OutSteps)
+					{
+						const bool bNewPartner = OutSteps->Num() <= Index;
+						const int32 Step = Offer.Kind == EAshfallSocketKind::RoofEdge ? 1 : 0;
+						OutSteps->SetNumZeroed(Out.Num());
+						(*OutSteps)[Index] = bNewPartner ? Step : FMath::Min((*OutSteps)[Index], Step);
+					}
 					if (OutJoints)
 					{
 						OutJoints->Add(OfferAt);
@@ -514,6 +555,7 @@ FText UAshfallBuildingComponent::Describe(EAshfallBuildCheck Check)
 	case EAshfallBuildCheck::Blocked: return LOCTEXT("Blocked", "Something is in the way");
 	case EAshfallBuildCheck::NoSupport: return LOCTEXT("NoSupport", "It has to join a floor or a wall");
 	case EAshfallBuildCheck::NoSight: return LOCTEXT("NoSight", "You cannot see that spot");
+	case EAshfallBuildCheck::Overhang: return LOCTEXT("Overhang", "It would not hold: too far from a wall");
 	default: return FText::GetEmpty();
 	}
 }
@@ -557,11 +599,12 @@ void UAshfallBuildingComponent::Server_Place_Implementation(UAshfallBuildPieceDe
 	FTransform Joined;
 	FindSocketSnap(*Piece, Where, Settings->AttachToleranceCm, Joined, &InwardAngle);
 	TArray<AAshfallBuildPiece*> Supports;
-	GatherSupports(*Piece, Where, Supports);
+	TArray<int32> Steps;
+	GatherSupports(*Piece, Where, Supports, nullptr, &Steps);
 	// on the ground itself: pieces with ground points (floor) or snap points (fence) that touch it; walls and roofs never
 	bool bOnTerrain = false;
 	const bool bOnGround = (!Piece->GroundPointsCm.IsEmpty() || !Piece->SnapPointsCm.IsEmpty()) && GroundUnder(*Piece, Where, &Supports, &bOnTerrain) && bOnTerrain;
-	if (AAshfallBuildPiece::Spawn(GetWorld(), Piece, Where, InwardAngle, Supports, bOnGround))
+	if (AAshfallBuildPiece::Spawn(GetWorld(), Piece, Where, InwardAngle, Supports, bOnGround, Steps))
 	{
 		LastBuildTime = Now;
 		TakeCost(*Piece);

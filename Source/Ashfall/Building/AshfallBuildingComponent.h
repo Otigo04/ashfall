@@ -22,6 +22,7 @@ enum class EAshfallBuildCheck : uint8
 	Blocked,
 	NoSight,
 	NoSupport,
+	Overhang,
 };
 
 /**
@@ -46,6 +47,9 @@ public:
 	void StopBuildMode();
 	void Rotate();
 	void NextPiece();
+	/** Everything that can be built, in the order of the settings (the build menu lists these; SelectPiece takes the index). */
+	static void ListPieces(TArray<const UAshfallBuildPieceDefinition*>& Out);
+	int32 GetSelectedIndex() const { return Selected; }
 	/** Asks the server to build what the preview shows. */
 	void RequestPlace();
 
@@ -88,7 +92,8 @@ private:
 	bool FindSocketSnap(const UAshfallBuildPieceDefinition& Piece, const FTransform& Wanted, float MaxCm, FTransform& OutSnapped, float* OutAttachAngle = nullptr,
 		FVector* OutSocketAt = nullptr) const;
 	/** Every standing piece that Piece, built at Where, is joined to (a roof tile on four walls rests on all four). */
-	void GatherSupports(const UAshfallBuildPieceDefinition& Piece, const FTransform& Where, TArray<AAshfallBuildPiece*>& Out, TArray<FVector>* OutJoints = nullptr) const;
+	/** OutSteps (same order as Out): 1 where the joint is only a side edge (roof next to roof), 0 where the piece rests on the partner. */
+	void GatherSupports(const UAshfallBuildPieceDefinition& Piece, const FTransform& Where, TArray<AAshfallBuildPiece*>& Out, TArray<FVector>* OutJoints = nullptr, TArray<int32>* OutSteps = nullptr) const;
 	/** Solid ground under the middle and under the ground points. */
 	/** Solid floor under the piece's middle and its ground points. OutPieces: the built pieces it would rest on; OutTerrain: at least one point rests on something that is not a piece. */
 	bool GroundUnder(const UAshfallBuildPieceDefinition& Piece, const FTransform& Where, TArray<AAshfallBuildPiece*>* OutPieces = nullptr, bool* OutTerrain = nullptr) const;

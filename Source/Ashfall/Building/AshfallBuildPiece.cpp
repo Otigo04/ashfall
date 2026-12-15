@@ -59,6 +59,7 @@ void AAshfallBuildPiece::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 	DOREPLIFETIME(AAshfallBuildPiece, Definition);
 	DOREPLIFETIME(AAshfallBuildPiece, Storage);
 	DOREPLIFETIME(AAshfallBuildPiece, bOpen);
+	DOREPLIFETIME(AAshfallBuildPiece, OverhangReach);
 	DOREPLIFETIME(AAshfallBuildPiece, Dismantler);
 	DOREPLIFETIME(AAshfallBuildPiece, DismantleEndsAt);
 	DOREPLIFETIME(AAshfallBuildPiece, DismantleSeconds);
@@ -544,35 +545,50 @@ void AAshfallBuildPiece::RecheckSupport(UWorld* World)
 			Standing.Add(*It);
 		}
 	}
-	// what is held up from the ground: start with the pieces on the ground, then everything that rests on those
-	TSet<const AAshfallBuildPiece*> Held;
+	// What is held up: a piece on the ground has reach 0. A piece that rests on a held piece takes its reach; one that only
+	// hangs off the side edge of a held piece (a roof tile next to a roof tile) takes its reach + 1. Reach above the limit
+	// does not hold (a roof cannot hang out for ever from one wall). Relax until nothing changes.
+	const int32 Limit = UAshfallBuildSettings::Get()->MaxOverhangSteps;
+	const int32 None = MAX_int32;
+	TMap<const AAshfallBuildPiece*, int32> Reach;
 	for (const AAshfallBuildPiece* Piece : Standing)
 	{
-		if (Piece->bOnGround)
-		{
-			Held.Add(Piece);
-		}
+		Reach.Add(Piece, Piece->bOnGround ? 0 : None);
 	}
 	for (bool bMore = true; bMore;)
 	{
 		bMore = false;
 		for (const AAshfallBuildPiece* Piece : Standing)
 		{
-			if (!Held.Contains(Piece) && Piece->SupportedBy.ContainsByPredicate([&Held](const TWeakObjectPtr<AAshfallBuildPiece>& Below)
-				{
-					return Below.IsValid() && Held.Contains(Below.Get());
-				}))
+			int32& Mine = Reach[Piece];
+			for (int32 Index = 0; Index < Piece->SupportedBy.Num(); ++Index)
 			{
-				Held.Add(Piece);
-				bMore = true;
+				const AAshfallBuildPiece* Below = Piece->SupportedBy[Index].Get();
+				const int32* BelowReach = Below ? Reach.Find(Below) : nullptr;
+				if (!BelowReach || *BelowReach == None)
+				{
+					continue;
+				}
+				const int32 Candidate = *BelowReach + (Piece->SupportSteps.IsValidIndex(Index) ? Piece->SupportSteps[Index] : 0);
+				if (Candidate <= Limit && Candidate < Mine)
+				{
+					Mine = Candidate;
+					bMore = true;
+				}
 			}
 		}
 	}
 	for (AAshfallBuildPiece* Piece : Standing)
 	{
-		if (!Held.Contains(Piece))
+		const int32 Mine = Reach[Piece];
+		if (Mine == None)
 		{
 			Piece->ScheduleCollapse();
+		}
+		else if (Piece->OverhangReach != Mine)
+		{
+			Piece->OverhangReach = static_cast<uint8>(FMath::Clamp(Mine, 0, 255));
+			Piece->FlushNetDormancy();
 		}
 	}
 }
@@ -637,7 +653,7 @@ void AAshfallBuildPiece::MakeOpenings()
 }
 
 AAshfallBuildPiece* AAshfallBuildPiece::Spawn(UWorld* World, UAshfallBuildPieceDefinition* Definition, const FTransform& Transform, float InwardAngleDegrees,
-	const TArray<AAshfallBuildPiece*>& SupportedBy, bool bOnGround)
+	const TArray<AAshfallBuildPiece*>& SupportedBy, bool bOnGround, const TArray<int32>& SupportSteps)
 {
 	if (!World || World->GetNetMode() == NM_Client || !Definition)
 	{
@@ -654,7 +670,9 @@ AAshfallBuildPiece* AAshfallBuildPiece::Spawn(UWorld* World, UAshfallBuildPieceD
 		{
 			Piece->SupportedBy.Add(Below);
 		}
+		Piece->SupportSteps = SupportSteps;
 		Piece->FinishSpawning(Transform);
+		RecheckSupport(World);   // sets its reach (and would drop it at once if it cannot hold)
 	}
 	return Piece;
 }

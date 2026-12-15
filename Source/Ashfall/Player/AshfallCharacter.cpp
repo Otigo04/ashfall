@@ -2,6 +2,7 @@
 #include "Building/AshfallBuildingComponent.h"
 
 #include "Camera/PlayerCameraManager.h"
+#include "Components/BoxComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/SpotLightComponent.h"
@@ -9,6 +10,7 @@
 #include "Core/AshfallLog.h"
 #include "Core/AshfallNoise.h"
 #include "Engine/SkeletalMesh.h"
+#include "Engine/OverlapResult.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "Net/UnrealNetwork.h"
@@ -384,33 +386,111 @@ void AAshfallCharacter::UpdateInteractionFocus()
 		return;
 	}
 
-	// Trace from the camera along the view, so it matches the crosshair; then check the reach from the body.
-	const FVector Start = PC->PlayerCameraManager->GetCameraLocation();
-	const FVector Direction = PC->GetControlRotation().Vector();
+	// Aim from the camera along the view, so it matches the crosshair; the reach is measured from the body.
+	SetFocusedInteractable(FindInteractionTarget(PC->PlayerCameraManager->GetCameraLocation(), PC->GetControlRotation().Vector()));
+}
+
+AActor* AAshfallCharacter::FindInteractionTarget(const FVector& Start, const FVector& Direction) const
+{
 	const float CameraToBody = FVector::Dist(Start, GetActorLocation());
 	const FVector End = Start + Direction * (CameraToBody + InteractionRange);
 
+	// Everything usable within reach is a candidate; the one closest to the view ray wins. A ray that passes through a
+	// box counts as 0 cm away (then the nearer one wins), a near miss still counts up to InteractionAimRadius. So a small
+	// item is hit without pixel hunting and a big crate cannot cover what lies next to it. Only the first blocker in the
+	// way (wall, floor, closed crate) hides a candidate.
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(AshfallInteractTrace), false, this);
-	FHitResult Hit;
-	AActor* NewFocus = nullptr;
-	auto Accept = [this](const FHitResult& Result) -> AActor*
+	const FVector BodyAt = GetActorLocation();
+	const FVector Eye = GetPawnViewLocation();
+	const float RayLength = FVector::Dist(Start, End);
+	const float RayFrom = FMath::Clamp(FVector::DotProduct(BodyAt - Start, Direction), 0.f, RayLength);   // nothing behind the body
+	auto RayAt = [&](float T) { return Start + Direction * FMath::Clamp(T, RayFrom, RayLength); };
+
+	TArray<FOverlapResult> Near;
+	GetWorld()->OverlapMultiByChannel(Near, BodyAt, FQuat::Identity, ASHFALL_TRACE_INTERACT,
+		FCollisionShape::MakeSphere(InteractionRange + 20.f), Params);
+
+	struct FCandidate
 	{
-		AActor* HitActor = Result.GetActor();
-		const FVector Point = Result.bStartPenetrating ? HitActor->GetActorLocation() : FVector(Result.ImpactPoint);
-		return IsValid(HitActor) && HitActor->Implements<UAshfallInteractable>()
-			&& FVector::Dist(GetActorLocation(), Point) <= InteractionRange ? HitActor : nullptr;
+		AActor* Actor = nullptr;
+		FVector Point = FVector::ZeroVector;   // the spot on it nearest to the ray
+		float Score = TNumericLimits<float>::Max();
+		bool bAimBoxOnly = false;
 	};
-	if (GetWorld()->LineTraceSingleByChannel(Hit, Start, End, ASHFALL_TRACE_INTERACT, Params))
+	TArray<FCandidate> Candidates;
+	for (const FOverlapResult& Result : Near)
 	{
-		NewFocus = Accept(Hit);
+		AActor* Candidate = Result.GetActor();
+		UPrimitiveComponent* Body = Result.GetComponent();
+		if (!IsValid(Candidate) || !Body || !Candidate->Implements<UAshfallInteractable>())
+		{
+			continue;
+		}
+		// nearest point of the body to the ray: alternate between a point on the ray and a point on the body
+		float T = FVector::DotProduct(Body->Bounds.Origin - Start, Direction);
+		FVector OnRay = RayAt(T);
+		FVector OnBody = Body->Bounds.GetBox().GetClosestPointTo(OnRay);
+		for (int32 Round = 0; Round < 4; ++Round)
+		{
+			FVector Closest = OnBody;
+			if (Body->GetClosestPointOnCollision(OnRay, Closest) >= 0.f)
+			{
+				OnBody = Closest;
+			}
+			else
+			{
+				OnBody = Body->Bounds.GetBox().GetClosestPointTo(OnRay);
+			}
+			T = FVector::DotProduct(OnBody - Start, Direction);
+			OnRay = RayAt(T);
+		}
+		const float Miss = FVector::Dist(OnRay, OnBody);
+		if (Miss > InteractionAimRadius || FVector::Dist(BodyAt, OnBody) > InteractionRange)
+		{
+			continue;
+		}
+		const float Score = (Miss < 1.f ? 0.f : Miss) + 0.02f * FVector::Dist(Start, OnBody);
+		FCandidate* Known = Candidates.FindByPredicate([Candidate](const FCandidate& Other) { return Other.Actor == Candidate; });
+		if (!Known)
+		{
+			Known = &Candidates.AddDefaulted_GetRef();
+			Known->Actor = Candidate;
+		}
+		if (Score < Known->Score)
+		{
+			Known->Score = Score;
+			Known->Point = (Miss < 1.f) ? OnRay : OnBody;
+			Known->bAimBoxOnly = Body->IsA<UBoxComponent>();
+		}
 	}
-	if (!NewFocus && InteractionAimRadius > 0.f
-		&& GetWorld()->SweepSingleByChannel(Hit, Start, End, FQuat::Identity, ASHFALL_TRACE_INTERACT,
-			FCollisionShape::MakeSphere(InteractionAimRadius), Params))
+	Candidates.Sort([](const FCandidate& A, const FCandidate& B) { return A.Score < B.Score; });
+
+	// sight: from the eyes to the spot; invisible aim boxes of neighbours do not hide it, solid things do
+	TArray<const AActor*> AimBoxOwners;
+	for (const FCandidate& Entry : Candidates)
 	{
-		NewFocus = Accept(Hit);
+		if (Entry.bAimBoxOnly)
+		{
+			AimBoxOwners.Add(Entry.Actor);
+		}
 	}
-	SetFocusedInteractable(NewFocus);
+	AActor* NewFocus = nullptr;
+	for (const FCandidate& Entry : Candidates)
+	{
+		FCollisionQueryParams Sight = Params;
+		Sight.AddIgnoredActor(Entry.Actor);
+		for (const AActor* Other : AimBoxOwners)
+		{
+			Sight.AddIgnoredActor(Other);
+		}
+		const FVector Target = Entry.Point + (Eye - Entry.Point).GetSafeNormal() * 3.f;   // a hair off the surface
+		if (!GetWorld()->LineTraceTestByChannel(Eye, Target, ASHFALL_TRACE_INTERACT, Sight))
+		{
+			NewFocus = Entry.Actor;
+			break;
+		}
+	}
+	return NewFocus;
 }
 
 void AAshfallCharacter::SetFocusedInteractable(AActor* NewFocus)
@@ -552,3 +632,81 @@ void AAshfallCharacter::RotateBoneSubtree(TArray<FTransform>& ComponentSpace, in
 		}
 	}
 }
+
+// ---------------------------------------------------------------- debug (not in shipping)
+
+#if !UE_BUILD_SHIPPING
+#include "AssetRegistry/AssetRegistryModule.h"
+#include "Inventory/AshfallItemDefinition.h"
+#include "Inventory/AshfallItemPickup.h"
+
+// Ashfall.DebugAimTest: puts a few items on the floor in front of the first local player and checks that looking at each one
+// (dead on, a little beside it, and just over it) picks that item. Logs one line per try; no keyboard or camera needed.
+static FAutoConsoleCommandWithWorldAndArgs CmdDebugAimTest(
+	TEXT("Ashfall.DebugAimTest"), TEXT("Ashfall.DebugAimTest [ItemName ...]: lays items (default Nail, WoodPlank, Hammer) in a row in front of the first local player and tries to aim at each."),
+	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+	{
+		AAshfallCharacter* Body = nullptr;
+		for (FConstPlayerControllerIterator It = World->GetPlayerControllerIterator(); It && !Body; ++It)
+		{
+			if (It->IsValid() && It->Get()->IsLocalController())
+			{
+				Body = Cast<AAshfallCharacter>(It->Get()->GetPawn());
+			}
+		}
+		if (!Body)
+		{
+			UE_LOG(LogAshfall, Warning, TEXT("DebugAimTest: no local player body."));
+			return;
+		}
+		TArray<FString> Names = Args;
+		if (Names.IsEmpty())
+		{
+			Names = { TEXT("Nail"), TEXT("WoodPlank"), TEXT("Hammer") };
+		}
+		TArray<FAssetData> Assets;
+		FAssetRegistryModule::GetRegistry().GetAssetsByClass(UAshfallItemDefinition::StaticClass()->GetClassPathName(), Assets, true);
+		const FVector Forward = Body->GetActorForwardVector().GetSafeNormal2D();
+		const FVector Right = FVector::CrossProduct(FVector::UpVector, Forward);
+		const FVector Row = Body->GetActorLocation() - FVector(0.f, 0.f, Body->GetSimpleCollisionHalfHeight()) + Forward * 220.f;
+		const FVector Eye = Body->GetPawnViewLocation();
+		const FVector Camera = Eye - Forward * 120.f + Right * 40.f + FVector(0.f, 0.f, 20.f);   // about where the shoulder camera sits
+		TArray<AAshfallItemPickup*> Laid;
+		for (int32 Index = 0; Index < Names.Num(); ++Index)
+		{
+			for (const FAssetData& Asset : Assets)
+			{
+				if (Asset.AssetName.ToString().Contains(Names[Index], ESearchCase::IgnoreCase))
+				{
+					FAshfallItemStack Stack;
+					Stack.Item = Cast<UAshfallItemDefinition>(Asset.GetAsset());
+					Stack.Count = 1;
+					Laid.Add(AAshfallItemPickup::SpawnAt(World, Stack, Row + Right * (35.f * (Index - (Names.Num() - 1) * 0.5f)), 0.f));
+					break;
+				}
+			}
+		}
+		int32 Tries = 0, Right_ = 0;
+		for (AAshfallItemPickup* Pickup : Laid)
+		{
+			if (!Pickup)
+			{
+				continue;
+			}
+			const FVector Middle = Pickup->GetComponentsBoundingBox().GetCenter();
+			struct FTry { const TCHAR* Name; FVector Offset; };
+			const FTry Cases[] = { {TEXT("dead on"), FVector::ZeroVector}, {TEXT("10 cm beside"), Right * 10.f + FVector(0.f, 0.f, 0.f)},
+				{TEXT("10 cm over"), FVector(0.f, 0.f, 10.f)}, {TEXT("20 cm over"), FVector(0.f, 0.f, 20.f)} };
+			for (const FTry& Case : Cases)
+			{
+				const FVector Dir = (Middle + Case.Offset - Camera).GetSafeNormal();
+				AActor* Found = Body->FindInteractionTarget(Camera, Dir);
+				++Tries;
+				Right_ += Found == Pickup ? 1 : 0;
+				UE_LOG(LogAshfall, Display, TEXT("DebugAimTest: %s (%s) -> %s %s"), *GetNameSafe(Pickup), Case.Name, *GetNameSafe(Found),
+					Found == Pickup ? TEXT("OK") : TEXT("MISS"));
+			}
+		}
+		UE_LOG(LogAshfall, Display, TEXT("DebugAimTest: %d of %d aims picked the right item."), Right_, Tries);
+	}));
+#endif

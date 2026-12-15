@@ -69,6 +69,10 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Collapse", meta = (ClampMin = "0"))
 	float CollapseStaggerSeconds = 0.6f;
 
+	/** How many roof tiles may hang out past the last tile that rests on a wall (1 = one tile, 2 m). More than that falls, and cannot be built. */
+	UPROPERTY(Config, EditAnywhere, Category = "Collapse", meta = (ClampMin = "0"))
+	int32 MaxOverhangSteps = 1;
+
 	/** How much two pieces may reach into each other, so that joints and corners fit (cm). */
 	UPROPERTY(Config, EditAnywhere, Category = "Placement", meta = (ClampMin = "0"))
 	float OverlapToleranceCm = 12.f;
